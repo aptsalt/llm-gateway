@@ -13,9 +13,10 @@ interface AnthropicResponse {
   id: string;
   type: "message";
   role: "assistant";
-  content: Array<{ type: "text"; text: string }>;
+  // Current models return thinking blocks alongside text, so text is selected by type.
+  content: Array<{ type: string; text?: string }>;
   model: string;
-  stop_reason: "end_turn" | "max_tokens" | "stop_sequence";
+  stop_reason: "end_turn" | "max_tokens" | "stop_sequence" | "refusal" | (string & {}) | null;
   usage: { input_tokens: number; output_tokens: number };
 }
 
@@ -26,12 +27,21 @@ interface AnthropicStreamEvent {
   content_block?: { type: string; text: string };
 }
 
+// USD per 1K tokens. Source: Anthropic pricing, December 2026.
 const MODEL_COSTS: Record<string, { input: number; output: number }> = {
-  "claude-opus-4-20250514": { input: 0.015, output: 0.075 },
-  "claude-sonnet-4-20250514": { input: 0.003, output: 0.015 },
-  "claude-3-5-haiku-20241022": { input: 0.001, output: 0.005 },
-  "claude-3-5-sonnet-20241022": { input: 0.003, output: 0.015 },
+  "claude-opus-5-6": { input: 0.004, output: 0.02 },
+  "claude-sonnet-5-6": { input: 0.002, output: 0.01 },
+  "claude-haiku-5-5": { input: 0.0001, output: 0.0005 },
 };
+
+// Thinking is always on for these models and counts toward max_tokens.
+const DEFAULT_MAX_TOKENS = 16000;
+
+function toFinishReason(stopReason: string | null | undefined): "stop" | "length" | "content_filter" {
+  if (stopReason === "refusal") return "content_filter";
+  if (stopReason === "max_tokens") return "length";
+  return "stop";
+}
 
 export class AnthropicProvider implements LLMProvider {
   readonly id = "anthropic";
@@ -56,11 +66,11 @@ export class AnthropicProvider implements LLMProvider {
       },
       body: JSON.stringify({
         model,
-        max_tokens: request.max_tokens ?? 4096,
+        max_tokens: request.max_tokens ?? DEFAULT_MAX_TOKENS,
+        // Current Claude models reject temperature and top_p, so they are not forwarded.
+        output_config: { effort: "medium" },
         system,
         messages,
-        temperature: request.temperature,
-        top_p: request.top_p,
         stop_sequences: request.stop
           ? Array.isArray(request.stop) ? request.stop : [request.stop]
           : undefined,
@@ -73,11 +83,14 @@ export class AnthropicProvider implements LLMProvider {
     }
 
     const data = (await response.json()) as AnthropicResponse;
-    const text = data.content.map((c) => c.text).join("");
+    const text = data.content
+      .filter((block) => block.type === "text")
+      .map((block) => block.text ?? "")
+      .join("");
 
     return {
       content: text,
-      finishReason: data.stop_reason === "end_turn" ? "stop" : "length",
+      finishReason: toFinishReason(data.stop_reason),
       usage: {
         promptTokens: data.usage.input_tokens,
         completionTokens: data.usage.output_tokens,
@@ -100,10 +113,10 @@ export class AnthropicProvider implements LLMProvider {
       },
       body: JSON.stringify({
         model,
-        max_tokens: request.max_tokens ?? 4096,
+        max_tokens: request.max_tokens ?? DEFAULT_MAX_TOKENS,
+        output_config: { effort: "medium" },
         system,
         messages,
-        temperature: request.temperature,
         stream: true,
       }),
     });
@@ -131,13 +144,13 @@ export class AnthropicProvider implements LLMProvider {
         if (!trimmed.startsWith("data: ")) continue;
         const event = JSON.parse(trimmed.slice(6)) as AnthropicStreamEvent;
 
-        if (event.type === "content_block_delta" && event.delta?.text) {
+        if (event.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
           yield { content: event.delta.text, finishReason: null };
         }
         if (event.type === "message_delta" && event.delta?.stop_reason) {
           yield {
             content: "",
-            finishReason: event.delta.stop_reason === "end_turn" ? "stop" : "length",
+            finishReason: toFinishReason(event.delta.stop_reason),
           };
         }
       }
@@ -150,7 +163,7 @@ export class AnthropicProvider implements LLMProvider {
       name: id,
       provider: this.id,
       capabilities: this.getCapabilities(id),
-      contextWindow: 200000,
+      contextWindow: 1_000_000,
       costPer1kInput: costs.input,
       costPer1kOutput: costs.output,
     }));
@@ -170,9 +183,9 @@ export class AnthropicProvider implements LLMProvider {
 
   estimateCost(request: ChatRequest): CostEstimate {
     const model = this.resolveModel(request.model);
-    const costs = MODEL_COSTS[model] ?? { input: 0.003, output: 0.015 };
+    const costs = MODEL_COSTS[model] ?? MODEL_COSTS["claude-sonnet-5-6"]!;
     const inputTokens = this.estimateTokens(request.messages.map((m) => m.content).join(" "));
-    const outputTokens = request.max_tokens ?? 4096;
+    const outputTokens = request.max_tokens ?? DEFAULT_MAX_TOKENS;
     return {
       estimatedInputTokens: inputTokens,
       estimatedOutputTokens: outputTokens,
@@ -182,10 +195,10 @@ export class AnthropicProvider implements LLMProvider {
 
   private resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
-      auto: "claude-sonnet-4-20250514",
-      fast: "claude-3-5-haiku-20241022",
-      cheap: "claude-3-5-haiku-20241022",
-      quality: "claude-opus-4-20250514",
+      auto: "claude-sonnet-5-6",
+      fast: "claude-haiku-5-5",
+      cheap: "claude-haiku-5-5",
+      quality: "claude-opus-5-6",
     };
     return virtualModels[model] ?? model;
   }

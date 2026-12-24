@@ -237,7 +237,7 @@ curl -X POST localhost:4000/v1/embeddings \
 | **Groq** | Cloud | `GROQ_API_KEY` set | llama-3.3-70b-versatile / llama-3.1-8b-instant / llama-3.3-70b-versatile |
 | **Together AI** | Cloud | `TOGETHER_API_KEY` set | Llama-3.3-70B-Instruct-Turbo / Llama-3.1-8B / Qwen2.5-72B |
 | **OpenAI** | Cloud | `OPENAI_API_KEY` set | gpt-4o / gpt-4o-mini / gpt-4o |
-| **Anthropic** | Cloud | `ANTHROPIC_API_KEY` set | claude-sonnet-4 / claude-3-5-haiku / claude-opus-4 |
+| **Anthropic** | Cloud | `ANTHROPIC_API_KEY` set | claude-sonnet-5-6 / claude-haiku-5-5 / claude-opus-5-6 |
 
 Model IDs are hard-coded in `src/providers/`. **The Claude IDs listed above are retired on the Anthropic API** ([deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)), so update them before using the Anthropic provider; check the other vendors too.
 
