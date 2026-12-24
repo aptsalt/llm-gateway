@@ -193,7 +193,7 @@ Replace with real API calls once backend endpoints are ready.
 
 ## Development Notes
 
-- Using Next.js 14 App Router
+- Using Next.js 16 App Router
 - Client components use "use client" directive
 - Dark theme enforced (bg-zinc-950, text-zinc-100)
 - Icons from lucide-react

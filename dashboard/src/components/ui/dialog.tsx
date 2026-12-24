@@ -28,7 +28,7 @@ export function DialogTrigger({ children, asChild }: { children: ReactNode; asCh
   const { setOpen } = useContext(DialogContext);
 
   if (asChild && typeof children === "object" && children !== null && "type" in children) {
-    const child = children as React.ReactElement;
+    const child = children as React.ReactElement<Record<string, unknown>>;
     return <child.type {...child.props} onClick={() => setOpen(true)} />;
   }
 
@@ -46,7 +46,7 @@ export function DialogContent({ children, className }: { children: ReactNode; cl
       <div className={cn("relative z-50 w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-lg", className)}>
         <button
           onClick={() => setOpen(false)}
-          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>

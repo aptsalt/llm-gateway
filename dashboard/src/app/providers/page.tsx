@@ -83,7 +83,7 @@ export default function ProvidersPage() {
               <YAxis label={{ value: "ms", angle: -90, position: "insideLeft" }} />
               <Tooltip
                 labelFormatter={() => ""}
-                formatter={(val: number) => formatLatency(val)}
+                formatter={(val) => formatLatency(Number(val))}
               />
               {providers.map((p, i) => (
                 <Line

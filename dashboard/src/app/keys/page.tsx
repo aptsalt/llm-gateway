@@ -47,6 +47,8 @@ export default function KeysPage() {
 
   useEffect(() => {
     const stored = localStorage.getItem("adminKey");
+    // localStorage is only readable after mount; reading it during render would break hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (stored) setAdminKey(stored);
   }, []);
 
@@ -67,6 +69,8 @@ export default function KeysPage() {
   useEffect(() => {
     if (adminKey) {
       localStorage.setItem("adminKey", adminKey);
+      // Data fetch: state is only set after the request resolves.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchKeys();
     }
   }, [adminKey, fetchKeys]);
@@ -136,7 +140,7 @@ export default function KeysPage() {
           value={adminKey}
           onChange={(e) => setAdminKey(e.target.value)}
           placeholder="gw-admin-..."
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
         />
       </Card>
 
@@ -154,7 +158,7 @@ export default function KeysPage() {
               value={newKeyName}
               onChange={(e) => setNewKeyName(e.target.value)}
               placeholder="My App"
-              className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -166,7 +170,7 @@ export default function KeysPage() {
                 value={newKeyBudget}
                 onChange={(e) => setNewKeyBudget(e.target.value)}
                 placeholder="100000"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
               />
             </div>
             <div>
@@ -178,7 +182,7 @@ export default function KeysPage() {
                 value={newKeyCostBudget}
                 onChange={(e) => setNewKeyCostBudget(e.target.value)}
                 placeholder="10.00"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
               />
             </div>
           </div>

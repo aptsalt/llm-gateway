@@ -118,7 +118,7 @@ export default function PlaygroundPage() {
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder="gw-dev-..."
-                  className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
                 />
               </div>
 
@@ -128,7 +128,7 @@ export default function PlaygroundPage() {
                   <select
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
-                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
                   >
                     <optgroup label="Virtual Models (Router)">
                       <option value="auto">auto (router decides)</option>
@@ -157,7 +157,7 @@ export default function PlaygroundPage() {
                   <select
                     value={strategy}
                     onChange={(e) => setStrategy(e.target.value)}
-                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
                   >
                     <option value="balanced">Balanced</option>
                     <option value="cost">Cost Optimized</option>
@@ -175,7 +175,7 @@ export default function PlaygroundPage() {
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendRequest(); }}
                   rows={6}
                   placeholder="Enter your prompt here... (Ctrl+Enter to send)"
-                  className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary/50"
                 />
               </div>
 

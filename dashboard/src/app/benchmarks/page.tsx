@@ -247,7 +247,7 @@ export default function BenchmarksPage() {
       {results.length === 0 && !isRunning && (
         <div className="rounded-md border border-dashed p-12 text-center text-muted-foreground">
           <p className="text-lg font-medium">No benchmark results yet</p>
-          <p className="mt-2">Click "Run Benchmark" to evaluate your models</p>
+          <p className="mt-2">Click &quot;Run Benchmark&quot; to evaluate your models</p>
         </div>
       )}
 

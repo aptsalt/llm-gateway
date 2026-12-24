@@ -167,8 +167,8 @@
       automated benchmarking, and real-time observability. Drop-in OpenAI API replacement.
     </p>
     <div class="badges">
-      <img src="https://img.shields.io/badge/TypeScript-5.7_strict-blue?logo=typescript&logoColor=white" alt="TypeScript">
-      <img src="https://img.shields.io/badge/Hono-4.6-orange?logo=hono&logoColor=white" alt="Hono">
+      <img src="https://img.shields.io/badge/TypeScript-7.1_strict-blue?logo=typescript&logoColor=white" alt="TypeScript">
+      <img src="https://img.shields.io/badge/Hono-5.0-orange?logo=hono&logoColor=white" alt="Hono">
       <img src="https://img.shields.io/badge/Tests-111%20passing-brightgreen" alt="Tests">
       <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License">
     </div>
@@ -204,17 +204,17 @@
       <div class="feature">
         <div class="feature-icon">&#x26A1;</div>
         <h3>Semantic Caching</h3>
-        <p>Redis-backed cosine similarity cache catches rephrased queries. "What's 2+2?" and "What is two plus two?" hit the same cache entry.</p>
+        <p>Redis-backed cosine similarity cache over Ollama embeddings, so closely rephrased queries can reuse a response. Non-streaming requests only.</p>
       </div>
       <div class="feature">
         <div class="feature-icon">&#x1F6E1;</div>
         <h3>Circuit Breakers</h3>
-        <p>Per-provider state machines with automatic failover. When a provider goes down, requests fail fast instead of waiting for timeouts.</p>
+        <p>Per-provider state machines with automatic failover. When a provider call fails, the next provider in the chain is tried and providers with an open breaker are skipped.</p>
       </div>
       <div class="feature">
         <div class="feature-icon">&#x1F4B0;</div>
         <h3>Budget Control</h3>
-        <p>Per-key and global monthly token/USD limits with alerts at 80% and 95%. Never get a surprise bill again.</p>
+        <p>Per-key and global monthly token/USD limits; requests over budget are rejected.</p>
       </div>
       <div class="feature">
         <div class="feature-icon">&#x1F4CA;</div>
