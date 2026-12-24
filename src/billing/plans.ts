@@ -82,7 +82,7 @@ export const PLANS: Record<string, PlanConfig> = {
 };
 
 export function getPlan(planId: string): PlanConfig {
-  return PLANS[planId] ?? PLANS.free;
+  return PLANS[planId] ?? PLANS.free!;
 }
 
 export function canUseSemantcCache(plan: string): boolean {
