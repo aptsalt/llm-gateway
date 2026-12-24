@@ -1,12 +1,9 @@
 # LLM Gateway
 
-> Intelligent multi-provider LLM gateway with cost-optimized routing, semantic caching, automated benchmarking, and real-time observability. Drop-in OpenAI API replacement.
+> Multi-provider LLM gateway with an OpenAI-style API, weighted provider routing, a Redis similarity cache, per-key budgets, a benchmark runner and a Next.js dashboard.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7_strict-blue?logo=typescript&logoColor=white)](https://typescriptlang.org)
-[![Hono](https://img.shields.io/badge/Hono-4.6-orange?logo=hono&logoColor=white)](https://hono.dev)
-[![Tests](https://img.shields.io/badge/Tests-111%20passing-brightgreen)](tests/)
+[![CI](https://github.com/aptsalt/llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/aptsalt/llm-gateway/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
-[![Node](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 ```
                          ┌────────────────────────────┐
@@ -41,6 +38,8 @@
 
 ## Dashboard Preview
 
+The screenshots are from an earlier version of the dashboard. The pages under `/dashboard/*` (the SaaS shell) currently show hard-coded demo data; `/providers`, `/routing`, `/keys`, `/analytics`, `/playground` and `/benchmarks` call the gateway API.
+
 <table>
   <tr>
     <td><img src="screenshots/01-dashboard-overview.png" alt="Dashboard Overview" width="400"/><br/><b>Overview</b> — Provider health, cache stats, latency, budget at a glance</td>
@@ -71,20 +70,33 @@ Most teams deploying LLMs either:
 
 ## The Solution
 
-LLM Gateway sits between your app and LLM providers. One API, intelligent routing, full observability.
+LLM Gateway sits between your app and LLM providers behind one API.
 
 | Feature | What It Does |
 |---------|-------------|
-| **Smart Routing** | Classifies prompt complexity, routes to optimal model |
-| **Semantic Caching** | Similar queries hit cache (cosine similarity 0.95) |
-| **Circuit Breakers** | Auto-failover when providers go down |
-| **Budget Control** | Per-key monthly token/USD limits with alerts |
-| **Benchmarking** | 14 tasks, 4 scoring strategies — data-driven model selection |
-| **OpenAI Compatible** | Change `base_url` and you're done |
+| **Routing** | A regex-based classifier rates prompt complexity; a weighted cost/quality/latency score picks the provider |
+| **Similarity cache** | Redis-backed, cosine similarity (threshold 0.95) over `nomic-embed-text` embeddings from Ollama. Non-streaming requests only |
+| **Circuit breakers and fallback** | When a provider call fails, the next provider in the chain is tried with exponential backoff; providers with an open breaker are skipped in the chain |
+| **Budgets and rate limits** | Per-key monthly token/USD limits (PostgreSQL) and per-key requests-per-minute (Redis) |
+| **Benchmarking** | 14 tasks, 4 scoring strategies |
+| **OpenAI-style API** | `/v1/chat/completions`, `/v1/embeddings`, `/v1/models`. Text messages only: no tool calls or multimodal content |
+
+### Known limitations
+
+- The router picks a **provider**. The model sent upstream is that provider's default for the virtual name, which can differ from the model named in `routing_decision`.
+- `fast`, `cheap` and `quality` select the provider's default model for that tier; they do not change the routing strategy (use `x-routing-strategy`).
+- The primary provider is called even when its breaker is open, and streaming requests do not use fallback.
+- Without Ollama, the cache falls back to a character-hash vector, which only matches near-identical text.
+- `CACHE_*`, `DEFAULT_ROUTING_STRATEGY`, `ENABLE_METRICS` and `REDACT_PROMPTS` are parsed but not applied.
+- `gateway_circuit_breaker_state`, `gateway_active_providers` and `gateway_budget_remaining` are declared but never updated, so the Grafana panels that use them stay empty.
+- Not production hardened: requests without an API key are accepted, and `/api/org/:id`, `/api/cache/invalidate` and `/api/benchmarks/run` have no authentication.
+- Stripe billing code exists in `src/billing/` but is not mounted on any route.
 
 ---
 
 ## Quick Start
+
+Requires Node.js 22.12 or newer (`.nvmrc` pins 26) and at least one provider: a local [Ollama](https://ollama.com) with a model pulled, or a cloud API key.
 
 ### Minimal (no Docker)
 
@@ -92,24 +104,34 @@ LLM Gateway sits between your app and LLM providers. One API, intelligent routin
 git clone https://github.com/aptsalt/llm-gateway.git
 cd llm-gateway
 npm install
-cp .env.example .env
-npm run dev
-# → http://localhost:4000
+cp .env.example .env      # read by `npm run dev` and `npm start`
+npm run dev               # http://localhost:4000
 ```
 
-The gateway runs without Redis or PostgreSQL — caching and persistence are gracefully disabled.
+Without Redis there is no cache or rate limiting (the Redis client logs connection errors and keeps retrying). Without PostgreSQL, send requests **without** an `Authorization` header: a bearer token triggers a database lookup and the request fails.
 
 ### Full Stack (Docker Compose)
 
 ```bash
-cp .env.example .env
-# Add your API keys to .env
-
+cp .env.example .env      # add API keys
 docker compose up -d
+npm install && npm run db:push   # creates the PostgreSQL tables (first run)
 
 # Gateway:    http://localhost:4000
+# Dashboard:  http://localhost:3000
 # Prometheus: http://localhost:9090
 # Grafana:    http://localhost:3001 (admin/admin)
+```
+
+On Linux, `host.docker.internal` (the Compose default for Ollama) does not resolve without an `extra_hosts` entry.
+
+### Dashboard only
+
+```bash
+cd dashboard
+npm install
+cp .env.local.example .env.local   # remove the Supabase lines to skip auth
+npm run dev                        # http://localhost:3000
 ```
 
 ### Your First Request
@@ -123,10 +145,7 @@ curl http://localhost:4000/v1/chat/completions \
   }'
 ```
 
-The gateway will:
-1. Classify the prompt as "simple"
-2. Route to the cheapest healthy model (Ollama if running locally)
-3. Return an OpenAI-compatible response with routing metadata
+The gateway classifies the prompt, picks a healthy provider (local Ollama is preferred when competitive) and returns an OpenAI-style response with an `x-gateway` metadata block.
 
 ---
 
@@ -138,10 +157,10 @@ Instead of hardcoding a specific model, use intent-based routing:
 
 | Model | Behavior |
 |-------|----------|
-| `auto` | Router analyzes complexity and picks the best model |
-| `fast` | Lowest latency available |
-| `cheap` | Lowest cost model |
-| `quality` | Highest quality model |
+| `auto` | Router picks the provider; provider uses its default model |
+| `fast` | Router picks the provider; provider uses its fast model |
+| `cheap` | Router picks the provider; provider uses its cheap model |
+| `quality` | Router picks the provider; provider uses its quality model |
 
 ```bash
 # Let the router decide
@@ -173,9 +192,11 @@ curl -X POST localhost:4000/v1/chat/completions \
 ```python
 from openai import OpenAI
 
+# The SDK always sends a bearer token, so this needs PostgreSQL and a key
+# created through POST /api/admin/keys.
 client = OpenAI(
     base_url="http://localhost:4000/v1",
-    api_key="gw-dev-your-key"
+    api_key="gw-prod-your-key"
 )
 
 response = client.chat.completions.create(
@@ -210,13 +231,15 @@ curl -X POST localhost:4000/v1/embeddings \
 
 ## Supported Providers
 
-| Provider | Type | Cost | Speed | Quality | Models |
-|----------|------|------|-------|---------|--------|
-| **Ollama** | Local GPU | Free | Medium | Varies | llama3.2, qwen2.5-coder |
-| **Groq** | Cloud | Very Low | Very Fast | Good | llama-3.3-70b, llama-3.1-8b |
-| **Together AI** | Cloud | Low | Fast | Good | Llama-3.3-70B, Mixtral, Qwen |
-| **OpenAI** | Cloud | Medium-High | Medium | Excellent | gpt-4o, gpt-4o-mini |
-| **Anthropic** | Cloud | Medium-High | Medium | Excellent | claude-sonnet-4, claude-haiku |
+| Provider | Type | Enabled when | Default models (`auto` / `fast` / `quality`) |
+|----------|------|--------------|----------------------------------------------|
+| **Ollama** | Local | Always | llama3.2 |
+| **Groq** | Cloud | `GROQ_API_KEY` set | llama-3.3-70b-versatile / llama-3.1-8b-instant / llama-3.3-70b-versatile |
+| **Together AI** | Cloud | `TOGETHER_API_KEY` set | Llama-3.3-70B-Instruct-Turbo / Llama-3.1-8B / Qwen2.5-72B |
+| **OpenAI** | Cloud | `OPENAI_API_KEY` set | gpt-4o / gpt-4o-mini / gpt-4o |
+| **Anthropic** | Cloud | `ANTHROPIC_API_KEY` set | claude-sonnet-4 / claude-3-5-haiku / claude-opus-4 |
+
+Model IDs are hard-coded in `src/providers/`. **The Claude IDs listed above are retired on the Anthropic API** ([deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)), so update them before using the Anthropic provider; check the other vendors too.
 
 ---
 
@@ -231,8 +254,8 @@ curl -X POST localhost:4000/v1/embeddings \
 
 ### How Routing Works
 
-1. **Classify** — The prompt classifier detects code, math, creative writing, and conversation depth
-2. **Score** — Each healthy model is scored: `cost × weight + quality × weight + latency × weight`
+1. **Classify** — Regex patterns detect code, math and creative writing; message count adds conversation depth
+2. **Score** — Each healthy model profile (static table in `src/router/capabilities.ts`) is scored: `cost × weight + quality × weight + latency × weight`
 3. **Prefer Local** — If an Ollama model scores within 70% of the best, it wins (configurable)
 4. **Fallback** — If primary fails, the fallback chain tries alternatives with exponential backoff
 
@@ -280,9 +303,9 @@ curl localhost:4000/api/benchmarks/results
 | `GET` | `/health` | Health status with provider details |
 | `GET` | `/metrics` | Prometheus metrics |
 | `GET` | `/api/providers` | Provider status and latency |
-| `GET` | `/api/analytics` | Request analytics and cost breakdown |
+| `GET` | `/api/analytics` | In-memory request analytics (resets on restart) |
 | `GET` | `/api/cache/stats` | Cache hit/miss statistics |
-| `POST` | `/api/cache/invalidate` | Clear semantic cache |
+| `POST` | `/api/cache/invalidate` | Clear the similarity cache |
 | `GET` | `/api/circuit-breakers` | Circuit breaker states |
 | `GET` | `/api/budget` | Global budget usage |
 | `GET` | `/api/benchmarks` | Available benchmark tasks |
@@ -297,18 +320,20 @@ curl localhost:4000/api/benchmarks/results
 | `POST` | `/api/admin/keys` | Create API key with budget |
 | `GET` | `/api/admin/keys` | List all API keys |
 | `DELETE` | `/api/admin/keys/:key` | Revoke API key |
-| `GET` | `/api/admin/routing` | Get routing configuration |
+| `GET` | `/api/admin/routing` | Get routing configuration (no auth) |
 | `PUT` | `/api/admin/routing` | Update routing strategy/weights |
+| `POST` | `/api/org` | Create an organization and its first key |
+| `GET` | `/api/org/:id` | Get an organization (no auth) |
 
 ### Response Headers
 
-Every response includes gateway metadata:
+Non-streaming responses include:
 
 | Header | Description |
 |--------|-------------|
 | `X-Request-ID` | Unique request identifier for tracing |
 | `X-Response-Time` | Total response time in ms |
-| `X-Powered-By` | `llm-gateway` |
+| `X-Powered-By` | `RouterAI Gateway` |
 
 ### Response Body Metadata
 
@@ -355,14 +380,15 @@ llm-gateway/
 │   │   ├── openai.ts            # OpenAI API
 │   │   ├── anthropic.ts         # Anthropic Claude
 │   │   ├── groq.ts              # Groq (ultra-fast)
-│   │   └── together.ts          # Together AI
+│   │   ├── together.ts          # Together AI
+│   │   └── tenant-registry.ts   # Per-tenant provider keys (not wired in)
 │   ├── router/
 │   │   ├── router.ts            # Scoring engine with provider preference
 │   │   ├── classifier.ts        # Prompt complexity classifier
 │   │   ├── capabilities.ts      # Model profiles, aliases, latency percentiles
 │   │   └── config.ts            # Strategy weight presets
 │   ├── cache/
-│   │   ├── semantic-cache.ts    # Redis cosine similarity cache
+│   │   ├── semantic-cache.ts    # Redis cosine similarity cache (linear scan)
 │   │   ├── embedding.ts         # Embedding service + fallback
 │   │   └── cache-stats.ts       # Hit/miss tracking
 │   ├── budget/
@@ -381,10 +407,14 @@ llm-gateway/
 │   │   ├── tasks.ts             # 14 benchmark task definitions
 │   │   ├── scorer.ts            # 4 scoring strategies
 │   │   └── runner.ts            # Async executor with progress tracking
+│   ├── middleware/tenant.ts     # Organization lookup for API keys
+│   ├── billing/                 # Plans + Stripe helpers (not mounted)
 │   └── db/
-│       ├── schema.ts            # Drizzle schema (3 tables)
+│       ├── schema.ts            # Drizzle schema
 │       └── migrate.ts           # Migration runner
 ├── tests/                       # 111 tests across 13 suites
+├── dashboard/                   # Next.js dashboard
+├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
 │   └── demo.sh                  # Interactive feature demo
 ├── docker-compose.yml           # Full stack (gateway + Redis + Postgres + Prometheus + Grafana)
@@ -397,7 +427,7 @@ llm-gateway/
 ## Testing
 
 ```bash
-# Run all 111 tests
+# 111 tests in 13 files (`npm test`)
 npm test
 
 # Watch mode
@@ -407,10 +437,10 @@ npm run test:watch
 npm run test:coverage
 
 # Type checking
-npm run lint
+npm run typecheck
 ```
 
-**Test suites:** Router, classifier, capabilities, circuit breakers, fallback chains, budget enforcement, rate limiting, semantic cache, request validation, benchmark tasks, scoring strategies, error codes, request tracking.
+The tests are unit tests with mocked providers; they do not exercise Redis, PostgreSQL or real provider APIs. The dashboard has no tests; CI lints, type-checks and builds it.
 
 ---
 
@@ -456,30 +486,31 @@ REDACT_PROMPTS=true
 
 ## Tech Stack
 
-| Layer | Technology | Why |
-|-------|-----------|-----|
-| **Runtime** | TypeScript 5.7 (strict) | Type safety, no runtime surprises |
-| **Framework** | Hono 4.6 | 3-4x faster than Express, zero deps |
-| **Cache** | Redis 7 | Semantic cache + rate limiting |
-| **Database** | PostgreSQL 16 + Drizzle | Type-safe ORM, audit logs |
-| **Metrics** | Prometheus + Grafana | Industry-standard observability |
-| **Validation** | Zod | Runtime schema validation |
-| **Testing** | Vitest | Fast, ESM-native |
-| **Deployment** | Docker Compose | One-command full stack |
+| Layer | Technology |
+|-------|-----------|
+| **Runtime** | Node.js 26 (>= 22.12), TypeScript 7.1 strict |
+| **Framework** | Hono 5.0 with `@hono/node-server` 2 |
+| **Cache / rate limiting** | Redis (Compose: 7) via ioredis 6 |
+| **Database** | PostgreSQL (Compose: 16) via Drizzle ORM 0.45 |
+| **Metrics** | `@prometheus-io/client`, Prometheus, Grafana |
+| **Validation** | Zod 4 |
+| **Testing** | Vitest 5 |
+| **Dashboard** | Next.js 16, React 19, Tailwind CSS 4, Recharts 3, TypeScript 6.0 |
+| **Deployment** | Docker Compose |
 
 ---
 
 ## Design Decisions
 
-**Why Hono over Express?** — 3-4x faster, built-in TypeScript, middleware composition, zero dependencies. For a gateway where every millisecond matters.
+**Why Hono?** — Small, built on Web Standard `Request`/`Response`, typed middleware.
 
-**Why semantic caching?** — Exact-match caching misses rephrased queries. Cosine similarity on embeddings catches "What's 2+2?" and "What is two plus two?" as equivalent, achieving 20-40% cache hit rates.
+**Why a similarity cache?** — Exact-match caching misses rephrased queries; comparing embeddings can catch them.
 
-**Why a complexity classifier?** — A simple "Hello" shouldn't go to GPT-4. Pattern-based classification scores prompts for code, math, and creative content, routing simple queries to 3B local models and saving 60-80% on API costs.
+**Why a complexity classifier?** — A simple "Hello" does not need the most expensive model.
 
-**Why circuit breakers per provider?** — When one provider has an outage, requests fail fast instead of waiting 30s for timeouts. The breaker trips after configurable failures and checks back periodically.
+**Why circuit breakers per provider?** — After repeated failures the breaker opens so the fallback chain stops trying that provider, then lets trial requests through after a reset timeout.
 
-**Why benchmarks in the gateway?** — Results reflect real latency through the actual infrastructure — model loading, network overhead, provider quirks — not synthetic numbers.
+**Why benchmarks in the gateway?** — The runner reuses the same provider clients, so results include real model loading and network time.
 
 **Why exponential backoff on fallback?** — Hammering a recovering provider makes things worse. Progressive delays give providers time to recover while still being responsive.
 

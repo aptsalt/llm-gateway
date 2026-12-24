@@ -21,7 +21,7 @@ Most teams deploying LLMs pick a model based on vibes, marketing, or whatever's 
 
 The benchmarking suite runs **14 standardized tasks across 5 categories** against every model in your provider fleet. It scores responses automatically using multiple evaluation strategies, then surfaces the results in a dashboard with comparative charts.
 
-This directly feeds the routing engine — the gateway can use benchmark scores as quality signals when deciding which model handles each request.
+The router does not consume these scores yet; its quality values are a static table in `src/router/capabilities.ts`.
 
 ## Architecture
 
@@ -282,4 +282,4 @@ src/benchmark/
 2. Point out how the radar chart reveals model strengths/weaknesses
 3. Explain how benchmark scores feed into routing decisions
 4. Walk through the scoring code to show evaluation methodology
-5. Show the test suite — 93 tests total, 23 specifically for benchmarking
+5. Show the test suite — 111 tests total, 23 specifically for benchmarking
