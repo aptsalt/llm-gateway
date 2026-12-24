@@ -16,14 +16,14 @@ import { AnthropicProvider } from "./providers/anthropic.js";
 import { GroqProvider } from "./providers/groq.js";
 import { TogetherProvider } from "./providers/together.js";
 import { Router } from "./router/router.js";
-import { DEFAULT_ROUTING_CONFIG } from "./router/config.js";
+import { DEFAULT_ROUTING_CONFIG, type RoutingConfig } from "./router/config.js";
 import { FallbackChain } from "./reliability/fallback.js";
 import { CircuitBreakerManager } from "./reliability/circuit-breaker.js";
 import { EmbeddingService } from "./cache/embedding.js";
 import { SemanticCache } from "./cache/semantic-cache.js";
 import { CacheStats } from "./cache/cache-stats.js";
 import { BudgetEnforcer } from "./budget/budget.js";
-import { ApiKeyManager } from "./budget/api-keys.js";
+import { ApiKeyManager, type CreateKeyOptions } from "./budget/api-keys.js";
 import { RateLimiter } from "./budget/rate-limiter.js";
 import { RequestLogger } from "./observability/logger.js";
 import { metricsRegistry } from "./observability/metrics.js";
@@ -311,7 +311,7 @@ export async function createApp() {
       return c.json({ error: "Database not available" }, 503);
     }
     const body = await c.req.json();
-    const record = await apiKeyManager.createKey(body);
+    const record = await apiKeyManager.createKey(body as CreateKeyOptions);
     return c.json(record, 201);
   });
 
@@ -327,7 +327,7 @@ export async function createApp() {
     if (!apiKeyManager) {
       return c.json({ error: "Database not available" }, 503);
     }
-    const key = c.req.param("key");
+    const key = c.req.param("key")!;
     const success = await apiKeyManager.revokeKey(key);
     return c.json({ success });
   });
@@ -339,8 +339,8 @@ export async function createApp() {
 
   app.put("/api/admin/routing", adminAuth, async (c) => {
     const body = await c.req.json();
-    deps.routingConfig = body;
-    router.updateConfig(body);
+    deps.routingConfig = body as RoutingConfig;
+    router.updateConfig(body as RoutingConfig);
     return c.json({ success: true });
   });
 
