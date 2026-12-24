@@ -2,6 +2,8 @@ import type { Context, Next } from "hono";
 import { eq, and } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { apiKeys, organizations } from "../db/schema.js";
+import { env } from "../env.js";
+import { isAdminKey } from "./admin.js";
 
 export interface TenantContext {
   orgId: number;
@@ -46,8 +48,7 @@ export function createTenantMiddleware(db: NodePgDatabase | null) {
     }
 
     // Skip tenant resolution for admin key
-    const adminKey = process.env.ADMIN_API_KEY ?? "gw-admin-change-me";
-    if (apiKey === adminKey) {
+    if (isAdminKey(apiKey, env.ADMIN_API_KEY)) {
       await next();
       return;
     }
@@ -97,10 +98,10 @@ export function createTenantMiddleware(db: NodePgDatabase | null) {
     c.set("tenant", tenant);
 
     // Update last_used_at (async, non-blocking)
-    void db
-      .update(apiKeys)
+    db.update(apiKeys)
       .set({ lastUsedAt: new Date() })
-      .where(eq(apiKeys.id, keyRecord.id));
+      .where(eq(apiKeys.id, keyRecord.id))
+      .catch((error: unknown) => console.error("Failed to update last_used_at:", error));
 
     await next();
   };

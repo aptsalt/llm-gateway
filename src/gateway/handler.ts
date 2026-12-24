@@ -11,7 +11,8 @@ import type { RateLimiter } from "../budget/rate-limiter.js";
 import type { RequestLogger } from "../observability/logger.js";
 import type { RequestTracker } from "../observability/request-tracker.js";
 import { ChatRequestSchema, type ChatResponse, type StreamChunk } from "./validator.js";
-import { recordRequest } from "../observability/metrics.js";
+import { recordRequest, requestsTotal } from "../observability/metrics.js";
+import { env } from "../env.js";
 import { ErrorCode, gatewayError } from "./errors.js";
 import type { RoutingConfig } from "../router/config.js";
 import { capabilityMap } from "../router/capabilities.js";
@@ -149,24 +150,27 @@ export function createChatHandler(deps: HandlerDeps) {
 
       // Route the request
       const decision = deps.router.route(request);
+      // Send the model the router chose, so the response matches routing_decision
+      const routedRequest = { ...request, model: decision.modelId };
 
       // Handle streaming
       if (request.stream) {
-        return handleStreamRequest(c, request, decision, deps, requestId, startTime, apiKeyRecord);
+        return handleStreamRequest(c, request, routedRequest, decision, deps, requestId, startTime, apiKeyRecord);
       }
 
       // Execute with fallback
       const fallbackResult = await deps.fallbackChain.execute(
         request,
         decision.provider,
-        deps.routingConfig.fallbackChain
+        deps.routingConfig.fallbackChain,
+        routedRequest
       );
 
       const { result, provider, fallbackUsed } = fallbackResult;
       const latencyMs = Date.now() - startTime;
 
       // Calculate cost
-      const costEstimate = provider.estimateCost(request);
+      const costEstimate = provider.estimateCost(fallbackUsed ? request : routedRequest);
       const costUsd =
         (result.usage.promptTokens / 1000) *
           (capabilityMap.getProfile(provider.id, result.model)?.costPer1kInput ?? costEstimate.estimatedCostUsd / 2) +
@@ -209,7 +213,9 @@ export function createChatHandler(deps: HandlerDeps) {
 
       // Record usage
       if (apiKeyRecord && deps.apiKeyManager) {
-        void deps.apiKeyManager.recordUsage(apiKeyRecord.id, result.usage.totalTokens, costUsd);
+        deps.apiKeyManager
+          .recordUsage(apiKeyRecord.id, result.usage.totalTokens, costUsd)
+          .catch((error: unknown) => console.error("Failed to record API key usage:", error));
       }
       deps.budgetEnforcer.recordGlobalUsage(result.usage.totalTokens, costUsd);
 
@@ -253,6 +259,9 @@ export function createChatHandler(deps: HandlerDeps) {
       const latencyMs = Date.now() - startTime;
       const message = error instanceof Error ? error.message : "Internal server error";
       const isProviderError = message.includes("All providers failed");
+      // Internal errors can carry SQL or stack details
+      const publicMessage =
+        isProviderError || env.NODE_ENV !== "production" ? message : "Internal server error";
       const errorType = isProviderError ? ErrorCode.ALL_PROVIDERS_FAILED : ErrorCode.SERVER_ERROR;
       const statusCode = isProviderError ? 502 : 500;
 
@@ -273,7 +282,9 @@ export function createChatHandler(deps: HandlerDeps) {
         errorMessage: message,
       });
 
-      return c.json(gatewayError(message, errorType), statusCode);
+      requestsTotal.inc({ provider: "none", model: "none", status: String(statusCode), routing_strategy: "none" });
+
+      return c.json(gatewayError(publicMessage, errorType), statusCode);
     }
   };
 }
@@ -281,17 +292,23 @@ export function createChatHandler(deps: HandlerDeps) {
 async function handleStreamRequest(
   c: Context,
   request: ReturnType<typeof ChatRequestSchema.parse>,
+  routedRequest: ReturnType<typeof ChatRequestSchema.parse>,
   decision: RoutingDecision,
   deps: HandlerDeps,
   requestId: string,
   startTime: number,
   apiKeyRecord: { id: number } | null
 ) {
+  const provider = deps.fallbackChain.selectAvailable(decision.provider, deps.routingConfig.fallbackChain);
+  if (!provider) {
+    return c.json(gatewayError("All providers failed: circuit breaker open", ErrorCode.ALL_PROVIDERS_FAILED), 502);
+  }
+  const fallbackUsed = provider.id !== decision.provider.id;
+  const upstreamRequest = fallbackUsed ? request : routedRequest;
+
   c.header("Content-Type", "text/event-stream");
   c.header("Cache-Control", "no-cache");
   c.header("Connection", "keep-alive");
-
-  const provider = decision.provider;
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -299,7 +316,7 @@ async function handleStreamRequest(
       let totalContent = "";
 
       try {
-        const iterable = provider.chatStream(request);
+        const iterable = provider.chatStream(upstreamRequest);
         for await (const chunk of iterable) {
           totalContent += chunk.content;
 
@@ -307,7 +324,7 @@ async function handleStreamRequest(
             id: requestId,
             object: "chat.completion.chunk",
             created: Math.floor(Date.now() / 1000),
-            model: request.model,
+            model: upstreamRequest.model,
             choices: [
               {
                 index: 0,
@@ -322,15 +339,16 @@ async function handleStreamRequest(
 
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
+        deps.fallbackChain.recordOutcome(provider.id, true);
 
         // Record metrics after stream completes
         const latencyMs = Date.now() - startTime;
         const estimatedTokens = Math.ceil(totalContent.length / 4);
-        const costEstimate = provider.estimateCost(request);
+        const costEstimate = provider.estimateCost(upstreamRequest);
 
         recordRequest({
           provider: provider.id,
-          model: request.model,
+          model: upstreamRequest.model,
           status: 200,
           strategy: decision.strategy,
           latencyMs,
@@ -344,7 +362,7 @@ async function handleStreamRequest(
           requestId,
           apiKeyId: apiKeyRecord?.id,
           modelRequested: request.model,
-          modelUsed: request.model,
+          modelUsed: upstreamRequest.model,
           provider: provider.id,
           routingStrategy: decision.strategy,
           routingDecision: decision.reasoning,
@@ -354,10 +372,11 @@ async function handleStreamRequest(
           latencyMs,
           costUsd: costEstimate.estimatedCostUsd,
           cacheHit: false,
-          fallbackUsed: false,
+          fallbackUsed,
           statusCode: 200,
         });
       } catch (error) {
+        deps.fallbackChain.recordOutcome(provider.id, false);
         const errorMessage = error instanceof Error ? error.message : "Stream error";
         const errorChunk = { error: { message: errorMessage, type: "stream_error" } };
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(errorChunk)}\n\n`));

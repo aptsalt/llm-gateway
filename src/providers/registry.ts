@@ -52,6 +52,12 @@ export class ProviderRegistry {
     return this.providers.get(providerId)?.latencyMs ?? Infinity;
   }
 
+  /** True when the provider lists the model, or has not listed anything yet. */
+  hasModel(providerId: string, modelId: string): boolean {
+    const models = this.providers.get(providerId)?.models ?? [];
+    return models.length === 0 || models.some((m) => m.id === modelId || m.id === `${modelId}:latest`);
+  }
+
   async getAllModels(): Promise<ModelInfo[]> {
     const models: ModelInfo[] = [];
     for (const state of this.providers.values()) {
@@ -83,7 +89,7 @@ export class ProviderRegistry {
     for (const state of this.providers.values()) {
       if (!state.healthy) continue;
       for (const model of state.models) {
-        if (model.id === modelId) return state.provider;
+        if (model.id === modelId || model.id === `${modelId}:latest`) return state.provider;
       }
     }
 
@@ -95,8 +101,8 @@ export class ProviderRegistry {
       return this.get("anthropic");
     }
     if (modelId.includes("llama") || modelId.includes("mixtral") || modelId.includes("gemma")) {
-      // Check Groq first (faster), then Together, then Ollama
-      return this.get("groq") ?? this.get("together") ?? this.get("ollama");
+      // These are local model names; the hosted tiers no longer serve them
+      return this.get("ollama") ?? this.get("groq") ?? this.get("together");
     }
 
     // Default to Ollama for unrecognized models

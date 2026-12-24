@@ -1,12 +1,10 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { compress } from "hono/compress";
 import { nanoid } from "nanoid";
 import { Redis } from "ioredis";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
-import pg from "pg";
 
 import { env } from "./env.js";
 import { ProviderRegistry } from "./providers/registry.js";
@@ -26,7 +24,9 @@ import { BudgetEnforcer } from "./budget/budget.js";
 import { ApiKeyManager, type CreateKeyOptions } from "./budget/api-keys.js";
 import { RateLimiter } from "./budget/rate-limiter.js";
 import { RequestLogger } from "./observability/logger.js";
-import { metricsRegistry } from "./observability/metrics.js";
+import { metricsRegistry, updateGatewayGauges } from "./observability/metrics.js";
+import { connectDatabase } from "./db/connect.js";
+import { createAdminAuth, redactOrganization } from "./middleware/admin.js";
 import { createChatHandler, type HandlerDeps } from "./gateway/handler.js";
 import { BenchmarkRunner } from "./benchmark/runner.js";
 import { ALL_BENCHMARK_TASKS, CATEGORIES } from "./benchmark/tasks.js";
@@ -35,7 +35,6 @@ import { RequestTracker } from "./observability/request-tracker.js";
 import { createTenantMiddleware } from "./middleware/tenant.js";
 import { organizations, orgMembers } from "./db/schema.js";
 
-const { Pool } = pg;
 const startedAt = Date.now();
 
 export async function createApp() {
@@ -62,7 +61,6 @@ export async function createApp() {
 
   // Initialize infrastructure
   let redis: Redis | null = null;
-  let db: ReturnType<typeof drizzle> | null = null;
 
   try {
     redis = new Redis(env.REDIS_URL, {
@@ -74,17 +72,12 @@ export async function createApp() {
     console.log("Redis connected");
   } catch (error) {
     console.warn("Redis not available, running without cache/rate-limiting:", error);
+    redis?.disconnect();
     redis = null;
   }
 
-  try {
-    const pool = new Pool({ connectionString: env.DATABASE_URL });
-    db = drizzle(pool);
-    console.log("PostgreSQL connected");
-  } catch (error) {
-    console.warn("PostgreSQL not available, running without persistence:", error);
-    db = null;
-  }
+  const database = await connectDatabase(env.DATABASE_URL);
+  const db = database?.db ?? null;
 
   // Tenant resolution middleware (must be after DB init)
   app.use("/v1/*", createTenantMiddleware(db as any));
@@ -138,6 +131,8 @@ export async function createApp() {
     requestTracker,
     routingConfig: DEFAULT_ROUTING_CONFIG,
   };
+
+  const adminAuth = createAdminAuth(env.ADMIN_API_KEY);
 
   // === API Routes ===
 
@@ -233,7 +228,7 @@ export async function createApp() {
   });
 
   // Cache invalidation
-  app.post("/api/cache/invalidate", async (c) => {
+  app.post("/api/cache/invalidate", adminAuth, async (c) => {
     if (!semanticCache) {
       return c.json({ error: "Cache not available" }, 503);
     }
@@ -278,7 +273,7 @@ export async function createApp() {
     return c.json(benchmarkRunner.getLatestResults());
   });
 
-  app.post("/api/benchmarks/run", async (c) => {
+  app.post("/api/benchmarks/run", adminAuth, async (c) => {
     if (benchmarkRunner.isRunning()) {
       return c.json({ error: "Benchmark already running", status: benchmarkRunner.getStatus() }, 409);
     }
@@ -296,15 +291,6 @@ export async function createApp() {
   });
 
   // === Admin API (requires admin key) ===
-  const adminAuth = async (c: Context, next: () => Promise<void>) => {
-    const authHeader = c.req.header("Authorization");
-    const key = authHeader?.replace("Bearer ", "");
-    if (key !== env.ADMIN_API_KEY) {
-      return c.json({ error: "Unauthorized" }, 401);
-    }
-    await next();
-  };
-
   // API Key management
   app.post("/api/admin/keys", adminAuth, async (c) => {
     if (!apiKeyManager) {
@@ -333,7 +319,7 @@ export async function createApp() {
   });
 
   // Routing config
-  app.get("/api/admin/routing", (c) => {
+  app.get("/api/admin/routing", adminAuth, (c) => {
     return c.json(deps.routingConfig);
   });
 
@@ -372,12 +358,12 @@ export async function createApp() {
       ? await apiKeyManager.createKey({ name: "Default Key", orgId: org.id })
       : null;
 
-    return c.json({ org, apiKey: firstKey }, 201);
+    return c.json({ org: redactOrganization(org), apiKey: firstKey }, 201);
   });
 
-  app.get("/api/org/:id", async (c) => {
+  app.get("/api/org/:id", adminAuth, async (c) => {
     if (!db) return c.json({ error: "Database not available" }, 503);
-    const id = parseInt(c.req.param("id"), 10);
+    const id = parseInt(c.req.param("id")!, 10);
 
     const [org] = await (db as any)
       .select()
@@ -386,12 +372,13 @@ export async function createApp() {
       .limit(1);
 
     if (!org) return c.json({ error: "Organization not found" }, 404);
-    return c.json(org);
+    return c.json(redactOrganization(org));
   });
 
   // Prometheus metrics
   app.get("/metrics", async (c) => {
     c.header("Content-Type", metricsRegistry.contentType);
+    updateGatewayGauges(registry.getProvidersStatus(), (id) => circuitBreakers.getBreaker(id).getState());
     const metrics = await metricsRegistry.metrics();
     return c.text(metrics);
   });
@@ -434,6 +421,9 @@ export async function createApp() {
           benchmarks: "GET /api/benchmarks",
         },
         "Admin (auth required)": {
+          invalidateCache: "POST /api/cache/invalidate",
+          runBenchmarks: "POST /api/benchmarks/run",
+          getOrg: "GET /api/org/:id",
           keys: "POST/GET/DELETE /api/admin/keys",
           routing: "GET/PUT /api/admin/routing",
           createOrg: "POST /api/org",
@@ -469,5 +459,6 @@ export async function createApp() {
     registry.stopHealthCheckLoop();
     requestLogger.stopPeriodicFlush();
     redis?.disconnect();
+    void database?.pool.end();
   }};
 }

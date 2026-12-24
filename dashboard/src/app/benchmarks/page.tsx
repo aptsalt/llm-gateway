@@ -121,10 +121,14 @@ export default function BenchmarksPage() {
 
       const res = await fetch(`${GATEWAY_URL}/api/benchmarks/run`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("adminKey") ?? ""}`,
+        },
         body: JSON.stringify(body),
       });
       if (res.ok) toast.success("Benchmark started");
+      else if (res.status === 401) toast.error("Enter your admin key on the API Keys page first");
       else toast.error("Failed to start benchmark");
       await fetchStatus();
     } catch {

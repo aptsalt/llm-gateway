@@ -28,11 +28,16 @@ const strategies = [
 export default function RoutingPage() {
   const [config, setConfig] = useState<RoutingConfig | null>(null);
   const [saving, setSaving] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
-    fetch(`${GATEWAY_URL}/api/admin/routing`)
-      .then((r) => r.json())
-      .then((data) => setConfig(data as RoutingConfig))
+    fetch(`${GATEWAY_URL}/api/admin/routing`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("adminKey") ?? ""}` },
+    })
+      .then(async (r) => {
+        if (r.ok) setConfig((await r.json()) as RoutingConfig);
+        else setLocked(true);
+      })
       .catch(() => {});
   }, []);
 
@@ -63,6 +68,11 @@ export default function RoutingPage() {
         <p className="mt-1 text-muted-foreground">
           Configure how requests are routed to providers
         </p>
+        {locked && (
+          <p className="mt-2 text-sm text-destructive">
+            Routing settings need the admin key. Enter it on the API Keys page, and make sure the gateway has ADMIN_API_KEY set.
+          </p>
+        )}
       </div>
 
       <Card>
