@@ -20,6 +20,7 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient();
+      if (!supabase) throw new Error("Supabase is not configured");
       const { error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -40,6 +41,7 @@ export default function LoginPage() {
   const handleGitHubLogin = async () => {
     try {
       const supabase = createClient();
+      if (!supabase) throw new Error("Supabase is not configured");
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "github",
         options: {
@@ -124,7 +126,7 @@ export default function LoginPage() {
       </div>
 
       <div className="text-center text-sm text-muted-foreground">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link href="/signup" className="text-blue-500 hover:underline">
           Sign up
         </Link>

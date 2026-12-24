@@ -10,7 +10,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function CardSkeleton() {
   return (
-    <div className="rounded-lg border bg-card p-6 shadow-sm space-y-3">
+    <div className="rounded-lg border bg-card p-6 shadow-xs space-y-3">
       <Skeleton className="h-4 w-24" />
       <Skeleton className="h-8 w-16" />
       <Skeleton className="h-3 w-32" />
@@ -20,7 +20,7 @@ export function CardSkeleton() {
 
 export function ChartSkeleton() {
   return (
-    <div className="rounded-lg border bg-card p-6 shadow-sm">
+    <div className="rounded-lg border bg-card p-6 shadow-xs">
       <Skeleton className="h-4 w-40 mb-2" />
       <Skeleton className="h-3 w-56 mb-4" />
       <div className="h-64 flex items-end gap-2 px-8">
@@ -36,7 +36,7 @@ export function ChartSkeleton() {
 
 export function TableSkeleton({ rows = 3, cols = 4 }: { rows?: number; cols?: number }) {
   return (
-    <div className="rounded-lg border bg-card p-6 shadow-sm">
+    <div className="rounded-lg border bg-card p-6 shadow-xs">
       <Skeleton className="h-4 w-40 mb-6" />
       <div className="space-y-3">
         {Array.from({ length: rows }).map((_, i) => (

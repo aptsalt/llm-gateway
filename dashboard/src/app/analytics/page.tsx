@@ -244,8 +244,8 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                   <XAxis type="number" domain={[0, 100]} />
                   <YAxis dataKey="name" type="category" width={150} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(val: number, name: string) =>
-                    name === "score" ? `${val}/100` : name === "avgLatency" ? `${val}ms` : formatNumber(val)
+                  <Tooltip formatter={(val, name) =>
+                    name === "score" ? `${val}/100` : name === "avgLatency" ? `${val}ms` : formatNumber(Number(val))
                   } />
                   <Bar dataKey="score" fill="#0088FE" name="Quality Score" radius={[0, 4, 4, 0]} />
                 </BarChart>
@@ -324,7 +324,7 @@ export default function AnalyticsPage() {
                   <Cell fill={currentCost > 0 ? "#FF8042" : "#e5e7eb"} />
                   <Cell fill="#00C49F" />
                 </Pie>
-                <Tooltip formatter={(_val: number, name: string) =>
+                <Tooltip formatter={(_val, name) =>
                   name === "Spent" ? formatCost(currentCost) : formatCost(monthlyBudgetUsd - currentCost)
                 } />
                 <Legend />

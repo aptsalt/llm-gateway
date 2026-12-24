@@ -124,7 +124,7 @@ export default function ApiKeysPage() {
                 <Select
                   id="environment"
                   value={newKeyEnv}
-                  onChange={(e) => setNewKeyEnv(e.target.value as any)}
+                  onChange={(e) => setNewKeyEnv(e.target.value as typeof newKeyEnv)}
                 >
                   <option value="production">Production</option>
                   <option value="staging">Staging</option>

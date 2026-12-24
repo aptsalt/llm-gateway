@@ -22,6 +22,7 @@ export default function SignupPage() {
       setLoading(true);
       try {
         const supabase = createClient();
+        if (!supabase) throw new Error("Supabase is not configured");
         const { error } = await supabase.auth.signUp({
           email,
           password,
@@ -45,6 +46,7 @@ export default function SignupPage() {
     setLoading(true);
     try {
       const supabase = createClient();
+      if (!supabase) throw new Error("Supabase is not configured");
       const { data: { user } } = await supabase.auth.getUser();
 
       if (!user) throw new Error("Not authenticated");
