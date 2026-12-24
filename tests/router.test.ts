@@ -96,7 +96,7 @@ describe("Router", () => {
     registry.register(anthropic);
     void registry.runHealthChecks();
 
-    const decision = router.route(makeRequest({ model: "claude-sonnet-4-20250514" }));
+    const decision = router.route(makeRequest({ model: "claude-sonnet-5-6" }));
     expect(decision.provider.id).toBe("anthropic");
   });
 
