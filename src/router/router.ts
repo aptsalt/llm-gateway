@@ -13,6 +13,9 @@ export interface RoutingDecision {
   reasoning: string;
 }
 
+// These names ask for a provider's own tier model, so scoring only chooses the provider.
+const TIER_NAMES = new Set(["fast", "cheap", "quality"]);
+
 export class Router {
   private registry: ProviderRegistry;
   private config: RoutingConfig;
@@ -26,7 +29,20 @@ export class Router {
     this.config = config;
   }
 
+  /** The returned modelId is what gets sent to the provider. */
   route(request: ChatRequest): RoutingDecision {
+    const decision = this.select(request);
+    if (!TIER_NAMES.has(request.model)) return decision;
+
+    const modelId = decision.provider.resolveModel?.(request.model) ?? request.model;
+    return {
+      ...decision,
+      modelId,
+      reasoning: `${decision.strategy}: ${modelId} (${decision.provider.id} "${request.model}" tier)`,
+    };
+  }
+
+  private select(request: ChatRequest): RoutingDecision {
     const strategy = (request["x-routing-strategy"] as RoutingStrategy | undefined) ?? this.config.strategy;
     const config = STRATEGY_PRESETS[strategy] ?? this.config;
     const classification = classifyRequest(request.messages);
@@ -138,6 +154,9 @@ export class Router {
     return allProfiles.filter((profile) => {
       // Must be from a healthy provider
       if (!this.registry.isHealthy(profile.provider)) return false;
+
+      // Ollama only serves what has been pulled, and the chosen model is sent upstream
+      if (profile.provider === "ollama" && !this.registry.hasModel("ollama", profile.modelId)) return false;
 
       // Must have required capabilities
       const hasCapabilities = requiredCapabilities.every((cap) =>

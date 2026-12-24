@@ -153,15 +153,18 @@ Overall Score = average of all task scores
 
 ```bash
 # Run full benchmark on all models
-curl -X POST http://localhost:4000/api/benchmarks/run
+curl -X POST http://localhost:4000/api/benchmarks/run \
+  -H "Authorization: Bearer $ADMIN_API_KEY"
 
 # Run on specific models
 curl -X POST http://localhost:4000/api/benchmarks/run \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"models": ["qwen2.5:3b", "deepseek-r1:latest"]}'
 
 # Run specific categories only
 curl -X POST http://localhost:4000/api/benchmarks/run \
+  -H "Authorization: Bearer $ADMIN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"categories": ["code-gen", "reasoning"]}'
 
@@ -175,13 +178,16 @@ curl http://localhost:4000/api/benchmarks/results
 ### Run from the OpenAI Python SDK
 
 ```python
+import os
 import requests
+
+headers = {"Authorization": f"Bearer {os.environ['ADMIN_API_KEY']}"}
 
 # Trigger benchmark
 requests.post("http://localhost:4000/api/benchmarks/run", json={
     "models": ["qwen2.5:3b"],
     "categories": ["mmlu", "code-gen"]
-})
+}, headers=headers)
 
 # Poll for results
 import time
@@ -282,4 +288,4 @@ src/benchmark/
 2. Point out how the radar chart reveals model strengths/weaknesses
 3. Explain how benchmark scores feed into routing decisions
 4. Walk through the scoring code to show evaluation methodology
-5. Show the test suite — 111 tests total, 23 specifically for benchmarking
+5. Show the test suite — 137 tests total, 23 specifically for benchmarking

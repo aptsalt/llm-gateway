@@ -36,12 +36,17 @@ export class FallbackChain {
   async execute(
     request: ChatRequest,
     primaryProvider: LLMProvider,
-    fallbackChain: string[]
+    fallbackChain: string[],
+    // The primary gets the router's chosen model; fallbacks keep the caller's model name.
+    primaryRequest: ChatRequest = request
   ): Promise<FallbackResult> {
     const attempts: FallbackAttempt[] = [];
 
-    // Try primary provider first
-    const primaryResult = await this.tryProvider(primaryProvider, request);
+    // Try primary provider first, unless its breaker is open
+    const primaryResult: FallbackAttempt & { result?: ChatCompletionResult } =
+      this.circuitBreakers.canExecute(primaryProvider.id)
+        ? await this.tryProvider(primaryProvider, primaryRequest)
+        : { providerId: primaryProvider.id, success: false, errorMessage: "Circuit breaker open", latencyMs: 0 };
     attempts.push(primaryResult);
 
     if (primaryResult.success) {
@@ -97,6 +102,22 @@ export class FallbackChain {
     throw new Error(
       `All providers failed after ${attempts.length} attempts. Details: ${attempts.map((a) => `${a.providerId}: ${a.errorMessage}`).join("; ")}`
     );
+  }
+
+  /** Streaming cannot be retried midway, so pick the provider before the stream starts. */
+  selectAvailable(primaryProvider: LLMProvider, fallbackChain: string[]): LLMProvider | undefined {
+    if (this.circuitBreakers.canExecute(primaryProvider.id)) return primaryProvider;
+    for (const id of fallbackChain) {
+      if (id === primaryProvider.id || !this.circuitBreakers.canExecute(id)) continue;
+      const provider = this.registry.get(id);
+      if (provider && this.registry.isHealthy(id)) return provider;
+    }
+    return undefined;
+  }
+
+  recordOutcome(providerId: string, success: boolean): void {
+    if (success) this.circuitBreakers.recordSuccess(providerId);
+    else this.circuitBreakers.recordFailure(providerId);
   }
 
   private async tryProvider(

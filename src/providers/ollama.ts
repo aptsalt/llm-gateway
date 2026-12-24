@@ -156,11 +156,12 @@ export class OllamaProvider implements LLMProvider {
     };
   }
 
-  private resolveModel(model: string): string {
+  resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
       auto: "llama3.2",
       fast: "llama3.2",
       cheap: "llama3.2",
+      quality: "llama3.2",
     };
     return virtualModels[model] ?? model;
   }

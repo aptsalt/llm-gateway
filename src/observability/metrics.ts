@@ -52,18 +52,24 @@ export const circuitBreakerState = new Gauge({
   registers: [metricsRegistry],
 });
 
-export const budgetRemaining = new Gauge({
-  name: "gateway_budget_remaining",
-  help: "Budget remaining percentage",
-  labelNames: ["api_key", "type"] as const,
-  registers: [metricsRegistry],
-});
-
 export const activeProviders = new Gauge({
   name: "gateway_active_providers",
   help: "Number of active (healthy) providers",
   registers: [metricsRegistry],
 });
+
+const BREAKER_VALUES = { closed: 0, "half-open": 1, open: 2 } as const;
+
+/** Gauges reflect current state, so they are refreshed when /metrics is scraped. */
+export function updateGatewayGauges(
+  providers: Array<{ id: string; healthy: boolean }>,
+  breakerState: (providerId: string) => keyof typeof BREAKER_VALUES,
+): void {
+  activeProviders.set(providers.filter((p) => p.healthy).length);
+  for (const { id } of providers) {
+    circuitBreakerState.set({ provider: id }, BREAKER_VALUES[breakerState(id)]);
+  }
+}
 
 export function recordRequest(params: {
   provider: string;

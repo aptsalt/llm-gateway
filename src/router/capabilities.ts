@@ -35,23 +35,23 @@ const DEFAULT_PROFILES: ModelProfile[] = [
   },
   // Groq (fast + cheap)
   {
-    modelId: "llama-3.3-70b-versatile",
+    modelId: "openai/gpt-oss-120b",
     provider: "groq",
     capabilities: ["general", "code", "math", "instruction-following", "multilingual"],
     qualityScore: 75,
     contextWindow: 131072,
-    costPer1kInput: 0.00059,
-    costPer1kOutput: 0.00079,
+    costPer1kInput: 0.00033,
+    costPer1kOutput: 0.00071,
     avgLatencyMs: 200,
   },
   {
-    modelId: "llama-3.1-8b-instant",
+    modelId: "openai/gpt-oss-20b",
     provider: "groq",
     capabilities: ["general", "instruction-following"],
     qualityScore: 55,
     contextWindow: 131072,
-    costPer1kInput: 0.00005,
-    costPer1kOutput: 0.00008,
+    costPer1kInput: 0.00017,
+    costPer1kOutput: 0.00036,
     avgLatencyMs: 100,
   },
   // OpenAI
@@ -98,13 +98,13 @@ const DEFAULT_PROFILES: ModelProfile[] = [
   },
   // Together
   {
-    modelId: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    modelId: "zai-org/GLM-5.3-Flash",
     provider: "together",
     capabilities: ["general", "code", "instruction-following"],
     qualityScore: 72,
     contextWindow: 131072,
-    costPer1kInput: 0.00088,
-    costPer1kOutput: 0.00088,
+    costPer1kInput: 0.00015,
+    costPer1kOutput: 0.0005,
     avgLatencyMs: 400,
   },
 ];
