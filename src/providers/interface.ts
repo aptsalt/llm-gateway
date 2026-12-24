@@ -53,6 +53,8 @@ export interface CostEstimate {
 }
 
 export interface LLMProvider {
+  /** Maps a virtual model name (auto, fast, ...) to the model this provider sends. */
+  resolveModel?(model: string): string;
   readonly id: string;
   readonly name: string;
   chat(request: ChatRequest): Promise<ChatCompletionResult>;

@@ -27,11 +27,11 @@ interface TogetherStreamChunk {
   }>;
 }
 
+// USD per 1K tokens. Source: Together serverless models page, December 2026.
 const MODEL_COSTS: Record<string, { input: number; output: number }> = {
-  "meta-llama/Llama-3.3-70B-Instruct-Turbo": { input: 0.00088, output: 0.00088 },
-  "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo": { input: 0.00018, output: 0.00018 },
-  "mistralai/Mixtral-8x7B-Instruct-v0.1": { input: 0.0006, output: 0.0006 },
-  "Qwen/Qwen2.5-72B-Instruct-Turbo": { input: 0.0012, output: 0.0012 },
+  "zai-org/GLM-5.3": { input: 0.00126, output: 0.00396 },
+  "zai-org/GLM-5.3-Flash": { input: 0.00015, output: 0.0005 },
+  "Qwen/Qwen3.5-9B": { input: 0.00017, output: 0.00025 },
 };
 
 export class TogetherProvider implements LLMProvider {
@@ -177,12 +177,12 @@ export class TogetherProvider implements LLMProvider {
     };
   }
 
-  private resolveModel(model: string): string {
+  resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
-      auto: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-      fast: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
-      cheap: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
-      quality: "Qwen/Qwen2.5-72B-Instruct-Turbo",
+      auto: "zai-org/GLM-5.3-Flash",
+      fast: "Qwen/Qwen3.5-9B",
+      cheap: "Qwen/Qwen3.5-9B",
+      quality: "zai-org/GLM-5.3",
     };
     return virtualModels[model] ?? model;
   }

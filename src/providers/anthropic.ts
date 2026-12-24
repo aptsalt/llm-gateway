@@ -193,7 +193,7 @@ export class AnthropicProvider implements LLMProvider {
     };
   }
 
-  private resolveModel(model: string): string {
+  resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
       auto: "claude-sonnet-5-6",
       fast: "claude-haiku-5-5",

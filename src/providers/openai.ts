@@ -34,10 +34,6 @@ interface OpenAIStreamChunk {
 const MODEL_COSTS: Record<string, { input: number; output: number }> = {
   "gpt-4o": { input: 0.0025, output: 0.01 },
   "gpt-4o-mini": { input: 0.00015, output: 0.0006 },
-  "gpt-4-turbo": { input: 0.01, output: 0.03 },
-  "gpt-3.5-turbo": { input: 0.0005, output: 0.0015 },
-  "o1": { input: 0.015, output: 0.06 },
-  "o1-mini": { input: 0.003, output: 0.012 },
 };
 
 export class OpenAIProvider implements LLMProvider {
@@ -191,7 +187,7 @@ export class OpenAIProvider implements LLMProvider {
     };
   }
 
-  private resolveModel(model: string): string {
+  resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
       auto: "gpt-4o",
       fast: "gpt-4o-mini",

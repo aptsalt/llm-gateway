@@ -28,10 +28,8 @@ interface GroqStreamChunk {
 }
 
 const MODEL_COSTS: Record<string, { input: number; output: number }> = {
-  "llama-3.3-70b-versatile": { input: 0.00059, output: 0.00079 },
-  "llama-3.1-8b-instant": { input: 0.00005, output: 0.00008 },
-  "mixtral-8x7b-32768": { input: 0.00024, output: 0.00024 },
-  "gemma2-9b-it": { input: 0.0002, output: 0.0002 },
+  "openai/gpt-oss-120b": { input: 0.00033, output: 0.00071 },
+  "openai/gpt-oss-20b": { input: 0.00017, output: 0.00036 },
 };
 
 export class GroqProvider implements LLMProvider {
@@ -177,12 +175,12 @@ export class GroqProvider implements LLMProvider {
     };
   }
 
-  private resolveModel(model: string): string {
+  resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
-      auto: "llama-3.3-70b-versatile",
-      fast: "llama-3.1-8b-instant",
-      cheap: "llama-3.1-8b-instant",
-      quality: "llama-3.3-70b-versatile",
+      auto: "openai/gpt-oss-120b",
+      fast: "openai/gpt-oss-20b",
+      cheap: "openai/gpt-oss-20b",
+      quality: "openai/gpt-oss-120b",
     };
     return virtualModels[model] ?? model;
   }
