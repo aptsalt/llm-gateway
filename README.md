@@ -76,20 +76,18 @@ LLM Gateway sits between your app and LLM providers behind one API.
 |---------|-------------|
 | **Routing** | A regex-based classifier rates prompt complexity; a weighted cost/quality/latency score picks the provider |
 | **Similarity cache** | Redis-backed, cosine similarity (threshold 0.95) over `nomic-embed-text` embeddings from Ollama. Non-streaming requests only |
-| **Circuit breakers and fallback** | When a provider call fails, the next provider in the chain is tried with exponential backoff; providers with an open breaker are skipped in the chain |
+| **Circuit breakers and fallback** | When a provider call fails, the next provider in the chain is tried with exponential backoff; providers with an open breaker are skipped, including the primary |
 | **Budgets and rate limits** | Per-key monthly token/USD limits (PostgreSQL) and per-key requests-per-minute (Redis) |
 | **Benchmarking** | 14 tasks, 4 scoring strategies |
 | **OpenAI-style API** | `/v1/chat/completions`, `/v1/embeddings`, `/v1/models`. Text messages only: no tool calls or multimodal content |
 
 ### Known limitations
 
-- The router picks a **provider**. The model sent upstream is that provider's default for the virtual name, which can differ from the model named in `routing_decision`.
-- `fast`, `cheap` and `quality` select the provider's default model for that tier; they do not change the routing strategy (use `x-routing-strategy`).
-- The primary provider is called even when its breaker is open, and streaming requests do not use fallback.
+- `x-routing-strategy` presets replace the weights saved through `PUT /api/admin/routing`.
+- Streaming requests pick a healthy provider before the stream starts; they cannot fail over midway.
 - Without Ollama, the cache falls back to a character-hash vector, which only matches near-identical text.
 - `CACHE_*`, `DEFAULT_ROUTING_STRATEGY`, `ENABLE_METRICS` and `REDACT_PROMPTS` are parsed but not applied.
-- `gateway_circuit_breaker_state`, `gateway_active_providers` and `gateway_budget_remaining` are declared but never updated, so the Grafana panels that use them stay empty.
-- Not production hardened: requests without an API key are accepted, and `/api/org/:id`, `/api/cache/invalidate` and `/api/benchmarks/run` have no authentication.
+- Not production hardened: `/v1/*` accepts requests without an API key, and the read-only status endpoints are open.
 - Stripe billing code exists in `src/billing/` but is not mounted on any route.
 
 ---
@@ -108,12 +106,12 @@ cp .env.example .env      # read by `npm run dev` and `npm start`
 npm run dev               # http://localhost:4000
 ```
 
-Without Redis there is no cache or rate limiting (the Redis client logs connection errors and keeps retrying). Without PostgreSQL, send requests **without** an `Authorization` header: a bearer token triggers a database lookup and the request fails.
+Without Redis there is no cache or rate limiting. Without PostgreSQL the gateway ignores bearer tokens and stores nothing, so the OpenAI SDK works with any placeholder key. That fallback applies only when `DATABASE_URL` is unset: if it is set and the database does not answer, startup fails with an error.
 
 ### Full Stack (Docker Compose)
 
 ```bash
-cp .env.example .env      # add API keys
+cp .env.example .env      # add API keys and ADMIN_API_KEY
 docker compose up -d
 npm install && npm run db:push   # creates the PostgreSQL tables (first run)
 
@@ -122,8 +120,6 @@ npm install && npm run db:push   # creates the PostgreSQL tables (first run)
 # Prometheus: http://localhost:9090
 # Grafana:    http://localhost:3001 (admin/admin)
 ```
-
-On Linux, `host.docker.internal` (the Compose default for Ollama) does not resolve without an `extra_hosts` entry.
 
 ### Dashboard only
 
@@ -157,10 +153,12 @@ Instead of hardcoding a specific model, use intent-based routing:
 
 | Model | Behavior |
 |-------|----------|
-| `auto` | Router picks the provider; provider uses its default model |
+| `auto` | Router picks the provider and the model |
 | `fast` | Router picks the provider; provider uses its fast model |
 | `cheap` | Router picks the provider; provider uses its cheap model |
 | `quality` | Router picks the provider; provider uses its quality model |
+
+`routing_decision` names the model that was sent. For `auto`, fallback providers use their own default model.
 
 ```bash
 # Let the router decide
@@ -168,7 +166,7 @@ curl -X POST localhost:4000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "Hello"}]}'
 
-# Force cheapest model
+# Use the chosen provider's cheap tier
 curl -X POST localhost:4000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model": "cheap", "messages": [{"role": "user", "content": "Hello"}]}'
@@ -192,8 +190,8 @@ curl -X POST localhost:4000/v1/chat/completions \
 ```python
 from openai import OpenAI
 
-# The SDK always sends a bearer token, so this needs PostgreSQL and a key
-# created through POST /api/admin/keys.
+# With PostgreSQL, use a key created through POST /api/admin/keys.
+# Without a database, any placeholder value works.
 client = OpenAI(
     base_url="http://localhost:4000/v1",
     api_key="gw-prod-your-key"
@@ -234,12 +232,12 @@ curl -X POST localhost:4000/v1/embeddings \
 | Provider | Type | Enabled when | Default models (`auto` / `fast` / `quality`) |
 |----------|------|--------------|----------------------------------------------|
 | **Ollama** | Local | Always | llama3.2 |
-| **Groq** | Cloud | `GROQ_API_KEY` set | llama-3.3-70b-versatile / llama-3.1-8b-instant / llama-3.3-70b-versatile |
-| **Together AI** | Cloud | `TOGETHER_API_KEY` set | Llama-3.3-70B-Instruct-Turbo / Llama-3.1-8B / Qwen2.5-72B |
+| **Groq** | Cloud | `GROQ_API_KEY` set | openai/gpt-oss-120b / openai/gpt-oss-20b / openai/gpt-oss-120b |
+| **Together AI** | Cloud | `TOGETHER_API_KEY` set | zai-org/GLM-5.3-Flash / Qwen/Qwen3.5-9B / zai-org/GLM-5.3 |
 | **OpenAI** | Cloud | `OPENAI_API_KEY` set | gpt-4o / gpt-4o-mini / gpt-4o |
 | **Anthropic** | Cloud | `ANTHROPIC_API_KEY` set | claude-sonnet-5-6 / claude-haiku-5-5 / claude-opus-5-6 |
 
-Model IDs are hard-coded in `src/providers/`. **The Claude IDs listed above are retired on the Anthropic API** ([deprecations](https://platform.claude.com/docs/en/about-claude/model-deprecations)), so update them before using the Anthropic provider; check the other vendors too.
+Model IDs are hard-coded in `src/providers/` and were checked against each vendor's published model and deprecation pages in December 2026; they have not been called with real API keys. OpenAI has announced that `gpt-4o` and `gpt-4o-mini` shut down on January 14, 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)), so update `src/providers/openai.ts` and `src/router/capabilities.ts` before then.
 
 ---
 
@@ -274,8 +272,8 @@ Model IDs are hard-coded in `src/providers/`. **The Claude IDs listed above are 
 | **Instruction Following** | JSON output, Numbered list | Format validation |
 
 ```bash
-# Run benchmarks
-curl -X POST localhost:4000/api/benchmarks/run
+# Run benchmarks (needs the admin key)
+curl -X POST localhost:4000/api/benchmarks/run -H "Authorization: Bearer $ADMIN_API_KEY"
 
 # Check progress
 curl localhost:4000/api/benchmarks/status
@@ -305,25 +303,27 @@ curl localhost:4000/api/benchmarks/results
 | `GET` | `/api/providers` | Provider status and latency |
 | `GET` | `/api/analytics` | In-memory request analytics (resets on restart) |
 | `GET` | `/api/cache/stats` | Cache hit/miss statistics |
-| `POST` | `/api/cache/invalidate` | Clear the similarity cache |
 | `GET` | `/api/circuit-breakers` | Circuit breaker states |
 | `GET` | `/api/budget` | Global budget usage |
 | `GET` | `/api/benchmarks` | Available benchmark tasks |
-| `POST` | `/api/benchmarks/run` | Start benchmark run |
 | `GET` | `/api/benchmarks/status` | Benchmark progress |
 | `GET` | `/api/benchmarks/results` | Latest benchmark results |
 
 ### Admin Endpoints (require `Authorization: Bearer <ADMIN_API_KEY>`)
+
+These return `503` until `ADMIN_API_KEY` is set. Provider keys in organization responses are masked.
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/api/admin/keys` | Create API key with budget |
 | `GET` | `/api/admin/keys` | List all API keys |
 | `DELETE` | `/api/admin/keys/:key` | Revoke API key |
-| `GET` | `/api/admin/routing` | Get routing configuration (no auth) |
+| `GET` | `/api/admin/routing` | Get routing configuration |
 | `PUT` | `/api/admin/routing` | Update routing strategy/weights |
 | `POST` | `/api/org` | Create an organization and its first key |
-| `GET` | `/api/org/:id` | Get an organization (no auth) |
+| `GET` | `/api/org/:id` | Get an organization |
+| `POST` | `/api/cache/invalidate` | Clear the similarity cache |
+| `POST` | `/api/benchmarks/run` | Start a benchmark run |
 
 ### Response Headers
 
@@ -407,12 +407,13 @@ llm-gateway/
 │   │   ├── tasks.ts             # 14 benchmark task definitions
 │   │   ├── scorer.ts            # 4 scoring strategies
 │   │   └── runner.ts            # Async executor with progress tracking
-│   ├── middleware/tenant.ts     # Organization lookup for API keys
+│   ├── middleware/              # Admin auth, organization lookup for API keys
 │   ├── billing/                 # Plans + Stripe helpers (not mounted)
 │   └── db/
 │       ├── schema.ts            # Drizzle schema
+│       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 111 tests across 13 suites
+├── tests/                       # 137 tests across 16 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
@@ -427,7 +428,7 @@ llm-gateway/
 ## Testing
 
 ```bash
-# 111 tests in 13 files (`npm test`)
+# 137 tests in 16 files (`npm test`)
 npm test
 
 # Watch mode
@@ -462,7 +463,7 @@ TOGETHER_API_KEY=...
 
 # Infrastructure (optional — runs without)
 REDIS_URL=redis://localhost:6379
-DATABASE_URL=postgresql://user:pass@localhost:5432/gateway
+# DATABASE_URL=postgresql://user:pass@localhost:5432/gateway   # if set, must be reachable
 
 # Routing
 DEFAULT_ROUTING_STRATEGY=balanced       # cost | quality | latency | balanced
@@ -477,7 +478,7 @@ GLOBAL_MONTHLY_USD_BUDGET=100           # Optional global limit
 GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Optional global limit
 
 # Admin
-ADMIN_API_KEY=gw-admin-change-me
+ADMIN_API_KEY=                          # admin routes are disabled until set
 LOG_LEVEL=info
 REDACT_PROMPTS=true
 ```
