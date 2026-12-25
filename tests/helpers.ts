@@ -36,7 +36,7 @@ export function fakeOllama(installed = ["llama3.2:latest", "qwen2.5-coder:7b"]):
   return state;
 }
 
-export async function loadApp(env: Record<string, string> = {}) {
+export async function loadApp(env: Record<string, string | undefined> = {}) {
   vi.resetModules();
   for (const [name, value] of Object.entries({ ...BASE_ENV, ...env })) vi.stubEnv(name, value);
   vi.spyOn(console, "log").mockImplementation(() => {});

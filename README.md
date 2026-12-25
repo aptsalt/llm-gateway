@@ -74,7 +74,7 @@ LLM Gateway sits between your app and LLM providers behind one API.
 
 | Feature | What It Does |
 |---------|-------------|
-| **Routing** | A regex-based classifier rates prompt complexity (82% on a held-out hand-written set, see [Evaluation](#evaluation)); a weighted cost/quality/latency score picks the provider |
+| **Routing** | A small linear model over text cues rates prompt complexity without a model call (62% on length-matched prompts, 69% on human-written ones, see [Evaluation](#evaluation)); a weighted cost/quality/latency score picks the provider |
 | **Similarity cache** | Redis-backed, cosine similarity (threshold 0.95) over `nomic-embed-text` embeddings from Ollama. Non-streaming requests only |
 | **Circuit breakers and fallback** | When a provider call fails, the next provider in the chain is tried with exponential backoff; providers with an open breaker are skipped, including the primary |
 | **Budgets and rate limits** | Per-key monthly token/USD limits (PostgreSQL) and per-key requests-per-minute (Redis) |
@@ -86,9 +86,9 @@ LLM Gateway sits between your app and LLM providers behind one API.
 - `x-routing-strategy` presets replace the weights saved through `PUT /api/admin/routing`.
 - Streaming requests pick a healthy provider before the stream starts; they cannot fail over midway.
 - Without Ollama, the cache matches exact text only (ignoring case and surrounding space).
-- The complexity classifier matches English words and misses a third of the `complex` prompts in its held-out set; the similarity cache can return the answer to a different question. Both are measured in [Evaluation](#evaluation).
+- The complexity classifier matches English words. On human-written test prompts it misses over half of the `complex` ones, and 60% of its `complex` calls are wrong; the similarity cache can return the answer to a different question. Both are measured in [Evaluation](#evaluation).
 - `CACHE_*`, `DEFAULT_ROUTING_STRATEGY`, `ENABLE_METRICS` and `REDACT_PROMPTS` are parsed but not applied.
-- Not production hardened: `/v1/*` requires an API key only when `NODE_ENV=production` or `REQUIRE_API_KEY=true` (a server started without `NODE_ENV` counts as development and is open), and the read-only status endpoints are always open.
+- Not production hardened: `.env.example` sets `NODE_ENV=development`, which leaves `/v1/*` open (without `NODE_ENV` it needs a key), and the read-only status endpoints are always open.
 - Stripe billing code exists in `src/billing/` but is not mounted on any route.
 
 ---
@@ -289,7 +289,7 @@ curl localhost:4000/api/benchmarks/results
 
 ### OpenAI-Compatible Endpoints
 
-When `NODE_ENV=production` or `REQUIRE_API_KEY=true`, these need `Authorization: Bearer <key>`, where the key is listed in `GATEWAY_API_KEYS`, is the admin key, or was created in the database. With neither a database nor `GATEWAY_API_KEYS` (and no admin key), every request is refused.
+Unless `NODE_ENV` is `development` or `test`, or `REQUIRE_API_KEY=false`, these need `Authorization: Bearer <key>`, where the key is listed in `GATEWAY_API_KEYS`, is the admin key, or was created in the database. With neither a database nor `GATEWAY_API_KEYS` (and no admin key), every request is refused.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -388,6 +388,8 @@ llm-gateway/
 │   ├── router/
 │   │   ├── router.ts            # Scoring engine with provider preference
 │   │   ├── classifier.ts        # Prompt complexity classifier
+│   │   ├── features.ts          # Text cues the classifier counts
+│   │   ├── weights.ts           # Fitted weights (npm run eval:fit)
 │   │   ├── capabilities.ts      # Model profiles, aliases, latency percentiles
 │   │   └── config.ts            # Strategy weight presets
 │   ├── cache/
@@ -416,7 +418,7 @@ llm-gateway/
 │       ├── schema.ts            # Drizzle schema
 │       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 149 tests across 18 files
+├── tests/                       # 157 tests across 18 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
@@ -434,17 +436,27 @@ llm-gateway/
 
 ### Complexity classifier
 
-Held-out test split: 90 prompts, 30 per class, built so that length says little about difficulty ([how it was built](evals/README.md)).
+Scored on two held-out sets ([how they were built](evals/README.md)). The classifier is a softmax regression over 15 cheap text cues, fitted on a separate dev split.
 
-| Decision rule | Accuracy | `simple` recall | `moderate` recall | `complex` recall |
-|---|---|---|---|---|
-| Classifier (`classifier.ts`) | 0.822 | 0.833 | 0.967 | 0.667 |
-| Previous classifier | 0.422 | 0.967 | 0.300 | 0.000 |
-| Prompt length only | 0.511 | 0.567 | 0.667 | 0.300 |
+**Length-matched** (93 prompts: 31 groups of one `simple`, one `moderate` and one `complex` prompt of about the same length, so length cannot give the answer away). Accuracy, then recall for `simple` / `moderate` / `complex`:
 
-The length rule's two cut-offs are fitted on the dev split, where the classifier was also tuned (dev accuracy 0.889).
+- Classifier: **0.624** (0.581 / 0.677 / 0.613)
+- Best length-only rule tried: 0.409 (0.677 / 0.323 / 0.226)
+- Original classifier: 0.398 (0.968 / 0.226 / 0.000)
 
-On the earlier 90-prompt set, which was not used for tuning, the classifier scores 0.744 (the previous one 0.478). Prompt length predicts the label in that set, and a length rule with cut-offs fitted to it scores 0.956, well above the classifier. So the classifier is not better than length everywhere. It is the default because difficulty and length need not move together, and the dev-fitted length rule drops to 0.333 on that earlier set.
+**Human-written** (238 prompts typed by OpenAssistant volunteers, sampled evenly across six length bands; 68% are `moderate`):
+
+- Classifier: accuracy **0.685**, mean recall **0.606** (0.630 / 0.735 / 0.455)
+- Length rule fitted for accuracy: accuracy 0.681, mean recall 0.359 (0.056 / 0.975 / 0.046)
+- Length rule fitted for mean recall: accuracy 0.286, mean recall 0.582 (0.870 / 0.012 / 0.864)
+- Always answering `moderate`: accuracy 0.681, mean recall 0.333
+- Original classifier: accuracy 0.319, mean recall 0.370 (0.963 / 0.148 / 0.000)
+
+On human-written prompts the classifier is no more accurate than always answering `moderate`; what it adds is finding some of the `simple` and `complex` ones. Only 22 of those 238 prompts are `complex`, so that recall is a rough figure. Of the prompts it calls `complex` there, 40% are. The classifier stays the default because it beats every length rule on the length-matched set.
+
+On the first 90-prompt set, where length tracks difficulty, the classifier scores 0.878 and a length rule fitted to that same set scores 0.956.
+
+An earlier version of this page reported 0.822 against 0.511 for length. That overstated the gap: length still gave the label away within each band of that set, and one author wrote both the prompts and the word lists. The same classifier scored 0.559 and 0.576 on the two sets above.
 
 ### Similarity cache
 
@@ -463,7 +475,7 @@ This eval also found that the old offline fallback (a character-hash vector, use
 
 ### Labels and limits
 
-The prompts, pairs and labels were written by hand for this eval, not sampled from traffic, and were labelled by one annotator. For the routing sets one AI assistant also wrote the classifier, so treat the numbers as an upper bound for real traffic. The benchmark runner that scores provider models is separate and needs live providers.
+All labels come from one annotator, an AI assistant, and the cache pairs and part of the length-matched set were written by it too. None of this is gateway traffic. The benchmark runner that scores provider models is separate and needs live providers.
 
 ---
 
@@ -520,7 +532,7 @@ GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Optional global limit
 
 # Admin
 ADMIN_API_KEY=                          # admin routes are disabled until set
-REQUIRE_API_KEY=                        # true | false; unset = required only in production
+REQUIRE_API_KEY=                        # true | false; unset = required unless NODE_ENV is development or test
 GATEWAY_API_KEYS=                       # comma-separated keys for /v1/*
 LOG_LEVEL=info
 REDACT_PROMPTS=true

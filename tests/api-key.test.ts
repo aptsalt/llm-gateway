@@ -13,7 +13,7 @@ describe("API-key gate on /v1/*", () => {
     vi.restoreAllMocks();
   });
 
-  async function start(env: Record<string, string>) {
+  async function start(env: Record<string, string | undefined>) {
     fakeOllama();
     const gateway = await loadApp(env);
     cleanup = gateway.cleanup;
@@ -33,6 +33,12 @@ describe("API-key gate on /v1/*", () => {
     expect((await app.request("/v1/chat/completions", chat({ model: "auto" }))).status).toBe(401);
     expect((await app.request("/v1/chat/completions", chat({ model: "auto" }, bearer(KEY)))).status).toBe(200);
     expect((await app.request("/health")).status).toBe(200);
+  });
+
+  it("is on when NODE_ENV is not set at all", async () => {
+    const app = await start({ NODE_ENV: undefined, GATEWAY_API_KEYS: KEY });
+    expect((await app.request("/v1/models")).status).toBe(401);
+    expect((await app.request("/v1/models", { headers: bearer(KEY) })).status).toBe(200);
   });
 
   it("fails closed when no key is configured", async () => {

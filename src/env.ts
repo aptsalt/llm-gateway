@@ -2,7 +2,8 @@ import { z } from "zod";
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(4000),
-  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  // Unset means production, so a server started without it is locked rather than open.
+  NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().default("redis://localhost:6379"),
   OPENAI_API_KEY: z.string().optional(),
@@ -11,7 +12,7 @@ const envSchema = z.object({
   TOGETHER_API_KEY: z.string().optional(),
   OLLAMA_URL: z.string().default("http://localhost:11434"),
   ADMIN_API_KEY: z.string().optional(),
-  // API-key gate for /v1/*. Unset means: required when NODE_ENV is production.
+  // API-key gate for /v1/*. Unset means: required unless NODE_ENV is development or test.
   REQUIRE_API_KEY: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["true", "false"]).transform((value) => value === "true").optional()
