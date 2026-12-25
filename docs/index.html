@@ -169,7 +169,7 @@
     <div class="badges">
       <img src="https://img.shields.io/badge/TypeScript-7.1_strict-blue?logo=typescript&logoColor=white" alt="TypeScript">
       <img src="https://img.shields.io/badge/Hono-5.0-orange?logo=hono&logoColor=white" alt="Hono">
-      <img src="https://img.shields.io/badge/Tests-149%20passing-brightgreen" alt="Tests">
+      <img src="https://img.shields.io/badge/Tests-157%20passing-brightgreen" alt="Tests">
       <img src="https://img.shields.io/badge/License-MIT-yellow" alt="License">
     </div>
     <div class="cta-row">
@@ -178,7 +178,7 @@
     </div>
     <div class="install">
       <span>$</span> git clone https://github.com/aptsalt/llm-gateway.git<br>
-      <span>$</span> cd llm-gateway && npm install && npm run dev
+      <span>$</span> cd llm-gateway && npm install && cp .env.example .env && npm run dev
     </div>
   </section>
 
@@ -186,7 +186,7 @@
     <div class="stats">
       <div class="stat"><div class="num">5</div><div class="label">Providers</div></div>
       <div class="stat"><div class="num">14</div><div class="label">Benchmark Tasks</div></div>
-      <div class="stat"><div class="num">149</div><div class="label">Tests Passing</div></div>
+      <div class="stat"><div class="num">157</div><div class="label">Tests Passing</div></div>
     </div>
   </section>
 
@@ -197,7 +197,7 @@
       <div class="feature">
         <div class="feature-icon">&#x1F9E0;</div>
         <h3>Smart Routing</h3>
-        <p>A keyword-based classifier rates prompt complexity (82% on a 90-prompt hand-written held-out set) and a weighted score picks the model. Choose cost, quality, latency, or balanced strategies with configurable weights.</p>
+        <p>A small linear model over text cues rates prompt complexity (62% on length-matched held-out prompts, against 41% for a length rule) and a weighted score picks the model. Choose cost, quality, latency, or balanced strategies with configurable weights.</p>
       </div>
       <div class="feature">
         <div class="feature-icon">&#x26A1;</div>

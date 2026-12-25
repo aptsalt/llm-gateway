@@ -32,6 +32,8 @@ export function classificationReport<L extends string>(gold: L[], predicted: L[]
   const correct = gold.filter((g, i) => g === predicted[i]).length;
   return {
     accuracy: round(ratio(correct, gold.length)),
+    /** Mean of the per-class recalls, so a frequent class cannot carry the score. */
+    balancedAccuracy: round(labels.reduce((sum, l) => sum + perClass[l].recall, 0) / labels.length),
     macroF1: round(labels.reduce((sum, l) => sum + perClass[l].f1, 0) / labels.length),
     perClass,
     /** Rows are gold labels, columns are predictions, both in `labels` order. */

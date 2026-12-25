@@ -18,46 +18,76 @@ const THRESHOLDS = [0.8, 0.85, 0.9, 0.95, 0.98];
 const read = (name: string): string => readFileSync(new URL(`./data/${name}`, import.meta.url), "utf8");
 const jsonl = <T>(name: string): T[] => read(name).trim().split("\n").map((line) => JSON.parse(line) as T);
 
-type Example = { prompt: string; label: ComplexityLevel };
+type Example = { prompt: string; label: ComplexityLevel; source?: "oasst1" | "written"; triple?: number };
 type Rule = (prompt: string) => ComplexityLevel;
 
 const single = (classify: typeof classifyRequest): Rule => (prompt) =>
   classify([{ role: "user", content: prompt }]).complexity;
 
-const lengthRule = (low: number, high: number): Rule => (prompt) =>
-  prompt.length < low ? "simple" : prompt.length < high ? "moderate" : "complex";
+const reportFor = (rows: Example[], rule: Rule) =>
+  classificationReport(rows.map((r) => r.label), rows.map((r) => rule(r.prompt)), LABELS);
 
-/** Picks the two length cut-offs that score best on the dev split, so the baseline is tuned like the classifier. */
-function fitLengthRule(dev: Example[]) {
-  const cuts = [...new Set(dev.map((r) => r.prompt.length))].sort((a, b) => a - b);
-  let best = { low: 0, high: 0, correct: -1 };
-  for (const low of cuts) {
-    for (const high of cuts.filter((c) => c >= low)) {
-      const rule = lengthRule(low, high);
-      const correct = dev.filter((r) => rule(r.prompt) === r.label).length;
-      if (correct > best.correct) best = { low, high, correct };
+/** Two length cut-offs, chosen to maximise one metric on the rows they are fitted to. */
+function fitCutoffs(rows: Example[], metric: "accuracy" | "balancedAccuracy"): Rule {
+  const cuts = [0, ...new Set(rows.map((r) => r.prompt.length)), Infinity].sort((a, b) => a - b);
+  const weight = (label: ComplexityLevel) =>
+    metric === "accuracy" ? 1 : 1 / rows.filter((r) => r.label === label).length;
+  // below[label][i]: weighted number of rows with that label shorter than cuts[i]
+  const below = Object.fromEntries(
+    LABELS.map((l) => [
+      l,
+      cuts.map((cut) => weight(l) * rows.filter((r) => r.label === l && r.prompt.length < cut).length),
+    ])
+  ) as Record<ComplexityLevel, number[]>;
+  let best = { low: 0, high: 0, score: -1 };
+  for (let i = 0; i < cuts.length; i++) {
+    for (let j = i; j < cuts.length; j++) {
+      const score = below.simple[i] + below.moderate[j] - below.moderate[i] - below.complex[j];
+      if (score > best.score) best = { low: cuts[i], high: cuts[j], score };
     }
   }
-  return { low: best.low, high: best.high };
+  return (prompt) => (prompt.length < best.low ? "simple" : prompt.length < best.high ? "moderate" : "complex");
+}
+
+/** Majority label of the 9 fitted rows closest in length: catches length patterns two cut-offs miss. */
+const nearestLength = (rows: Example[]): Rule => (prompt) => {
+  const distance = (r: Example) => Math.abs(r.prompt.length - prompt.length);
+  const nearest = [...rows].sort((a, b) => distance(a) - distance(b)).slice(0, 9);
+  const votes = (label: ComplexityLevel) => nearest.filter((r) => r.label === label).length;
+  return LABELS.reduce((best, label) => (votes(label) > votes(best) ? label : best));
+};
+
+export function routingReport() {
+  const splits = { test: jsonl<Example>("routing_test.jsonl"), dev: jsonl<Example>("routing_dev.jsonl") };
+  const views = {
+    /** One simple, one moderate and one complex prompt of about the same length per triple. */
+    lengthMatched: (r: Example) => r.triple !== undefined,
+    /** Prompts typed by people, in the mix they came in. */
+    human: (r: Example) => r.source === "oasst1",
+  };
+  const compare = (rows: Example[], dev: Example[]) => {
+    const rules: Record<string, Rule> = {
+      classifier: single(classifyRequest),
+      previousClassifier: single(legacyClassify),
+      lengthCutoffs: fitCutoffs(dev, "accuracy"),
+      lengthCutoffsBalanced: fitCutoffs(dev, "balancedAccuracy"),
+      lengthNearest: nearestLength(dev),
+      alwaysModerate: () => "moderate",
+    };
+    return {
+      prompts: rows.length,
+      ...Object.fromEntries(Object.entries(rules).map(([name, rule]) => [name, reportFor(rows, rule)])),
+    };
+  };
+  return Object.fromEntries(
+    Object.entries(views).map(([name, keep]) => {
+      const dev = splits.dev.filter(keep);
+      return [name, { test: compare(splits.test.filter(keep), dev), devClassifier: reportFor(dev, single(classifyRequest)) }];
+    })
+  );
 }
 
 export async function runEval() {
-  const dev = jsonl<Example>("routing_dev.jsonl");
-  const cutoffs = fitLengthRule(dev);
-  const rules: Record<string, Rule> = {
-    classifier: single(classifyRequest),
-    previousClassifier: single(legacyClassify),
-    lengthBaseline: lengthRule(cutoffs.low, cutoffs.high),
-  };
-  const score = (file: string) => {
-    const rows = jsonl<Example>(file);
-    const gold = rows.map((r) => r.label);
-    const reports = Object.entries(rules).map(
-      ([name, rule]) => [name, classificationReport(gold, rows.map((r) => rule(r.prompt)), LABELS)] as const
-    );
-    return { prompts: rows.length, ...Object.fromEntries(reports) };
-  };
-
   const pairs = jsonl<{ a: string; b: string; same_answer: boolean }>("cache_pairs.jsonl");
   const vectors = (JSON.parse(read("nomic_vectors.json")) as { vectors: Record<string, number[]> }).vectors;
   // Port 1 refuses connections, so this exercises the fallback used when Ollama is down.
@@ -82,23 +112,17 @@ export async function runEval() {
     cache[name] = { rocAuc: rocAuc(scored), thresholds: THRESHOLDS.map((t) => cacheReport(scored, t)) };
   }
 
-  const fittedAccuracy = (file: string) => {
-    const rows = jsonl<Example>(file);
-    const { low, high } = fitLengthRule(rows);
-    const rule = lengthRule(low, high);
-    return classificationReport(rows.map((r) => r.label), rows.map((r) => rule(r.prompt)), LABELS).accuracy;
-  };
-
+  const earlier = jsonl<Example>("routing_golden.jsonl");
   return {
     routing: {
       labels: LABELS,
-      lengthCutoffs: cutoffs,
-      test: score("routing_test.jsonl"),
-      dev: score("routing_dev.jsonl"),
-      /** The earlier 90-prompt set: not used for tuning, and written separately from dev and test. */
-      earlierSet: score("routing_golden.jsonl"),
-      /** Length cut-offs fitted on that set itself, which favours the length rule. */
-      earlierSetLengthFittedThere: fittedAccuracy("routing_golden.jsonl"),
+      ...routingReport(),
+      /** The first 90-prompt set, where length tracks the label. Not used for tuning. */
+      earlierSet: {
+        classifier: reportFor(earlier, single(classifyRequest)),
+        previousClassifier: reportFor(earlier, single(legacyClassify)),
+        lengthCutoffsFittedHere: reportFor(earlier, fitCutoffs(earlier, "accuracy")),
+      },
     },
     cache: { pairs: pairs.length, embedders: cache },
   };

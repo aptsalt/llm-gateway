@@ -37,6 +37,33 @@ describe("fallback embedding", () => {
   });
 });
 
+describe("routing data", () => {
+  type Row = { prompt: string; label: string; triple?: number };
+  const load = (split: string) =>
+    readFileSync(new URL(`../evals/data/routing_${split}.jsonl`, import.meta.url), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as Row);
+
+  it.each(["dev", "test"])("matches every %s triple on length, one prompt per label", (split) => {
+    const triples = new Map<number, Row[]>();
+    for (const row of load(split)) {
+      if (row.triple !== undefined) triples.set(row.triple, [...(triples.get(row.triple) ?? []), row]);
+    }
+    expect(triples.size).toBe(31);
+    for (const rows of triples.values()) {
+      expect(rows.map((r) => r.label).sort()).toEqual(["complex", "moderate", "simple"]);
+      const complex = rows.find((r) => r.label === "complex")!.prompt.length;
+      for (const r of rows) expect(Math.abs(r.prompt.length - complex)).toBeLessThanOrEqual(Math.max(3, complex * 0.08));
+    }
+  });
+
+  it("shares no prompt between dev and test", () => {
+    const dev = new Set(load("dev").map((r) => r.prompt));
+    expect(load("test").filter((r) => dev.has(r.prompt))).toEqual([]);
+  });
+});
+
 // Regression gate: any change to the classifier, the fallback embedding or the data must be
 // re-measured with `npm run eval -- --write`, so the difference shows up in review.
 describe("offline eval", () => {

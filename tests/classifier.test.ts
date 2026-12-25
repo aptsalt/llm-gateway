@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { classifyRequest, type ClassificationResult } from "../src/router/classifier.js";
+import { extractFeatures, FEATURE_NAMES } from "../src/router/features.js";
+import { WEIGHTS } from "../src/router/weights.js";
 
 function classify(content: string, extraMessages: Array<{ role: string; content: string }> = []): ClassificationResult {
   return classifyRequest([
@@ -38,6 +40,29 @@ describe("Complexity Classifier", () => {
   it("classifies creative writing requests", () => {
     const result = classify("Write a short story about a space explorer");
     expect(result.requiredCapabilities).toContain("creative");
+  });
+
+  it("rates short hard prompts above long easy ones", () => {
+    expect(classify("Design a distributed rate limiter.").complexity).toBe("complex");
+    const chatter = "I was sorting old photos with my cousin all afternoon and we lost track of time. ".repeat(4);
+    expect(classify(`${chatter}Who wrote Dracula?`).complexity).toBe("simple");
+  });
+
+  it("moves up one level for a very long context", () => {
+    const context = [{ role: "system", content: "lorem ipsum ".repeat(1000) }];
+    expect(classify("Hello").complexity).toBe("simple");
+    expect(classify("Hello", context).complexity).toBe("moderate");
+  });
+
+  it("has one weight per feature plus a bias", () => {
+    for (const row of Object.values(WEIGHTS)) expect(row).toHaveLength(FEATURE_NAMES.length + 1);
+    expect(extractFeatures("Hello there")).toHaveLength(FEATURE_NAMES.length);
+  });
+
+  it("bounds the work done on a huge message", () => {
+    const start = performance.now();
+    extractFeatures("is it? \"{ ".repeat(200_000));
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("increases complexity for deep conversations", () => {

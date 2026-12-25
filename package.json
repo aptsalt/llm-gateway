@@ -15,7 +15,8 @@
     "db:push": "drizzle-kit push",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "eval": "tsx evals/run.ts"
+    "eval": "tsx evals/run.ts",
+    "eval:fit": "tsx evals/fit-classifier.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
