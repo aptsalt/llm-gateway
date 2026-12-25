@@ -418,7 +418,7 @@ llm-gateway/
 │       ├── schema.ts            # Drizzle schema
 │       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 149 tests across 18 files
+├── tests/                       # 157 tests across 18 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
