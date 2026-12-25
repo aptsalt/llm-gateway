@@ -1,0 +1,90 @@
+{"prompt": "Hi there", "label": "simple"}
+{"prompt": "Thanks, that helps", "label": "simple"}
+{"prompt": "What is the capital of Japan?", "label": "simple"}
+{"prompt": "Who wrote Pride and Prejudice?", "label": "simple"}
+{"prompt": "What year did the Berlin Wall fall?", "label": "simple"}
+{"prompt": "How many legs does a spider have?", "label": "simple"}
+{"prompt": "ok", "label": "simple"}
+{"prompt": "Translate \"good night\" into Spanish", "label": "simple"}
+{"prompt": "What does HTTP stand for?", "label": "simple"}
+{"prompt": "Is 17 a prime number?", "label": "simple"}
+{"prompt": "Give me a synonym for happy", "label": "simple"}
+{"prompt": "What is the boiling point of water in Celsius?", "label": "simple"}
+{"prompt": "Convert 10 km to miles", "label": "simple"}
+{"prompt": "What time zone is Toronto in?", "label": "simple"}
+{"prompt": "Spell the word necessary", "label": "simple"}
+{"prompt": "What is 12 * 8?", "label": "simple"}
+{"prompt": "Name a red fruit", "label": "simple"}
+{"prompt": "Define ephemeral", "label": "simple"}
+{"prompt": "Which planet is closest to the sun?", "label": "simple"}
+{"prompt": "yes please go ahead", "label": "simple"}
+{"prompt": "What is the opposite of expand?", "label": "simple"}
+{"prompt": "How do you say cat in French?", "label": "simple"}
+{"prompt": "What does the SQL keyword SELECT do?", "label": "simple"}
+{"prompt": "Who is the author of Dune?", "label": "simple"}
+{"prompt": "What is the file extension for Python scripts?", "label": "simple"}
+{"prompt": "Good morning", "label": "simple"}
+{"prompt": "How old is the universe?", "label": "simple"}
+{"prompt": "What is the chemical symbol for gold?", "label": "simple"}
+{"prompt": "Is Python case sensitive?", "label": "simple"}
+{"prompt": "What is a haiku?", "label": "simple"}
+{"prompt": "Write a function that reverses a linked list in Python", "label": "moderate"}
+{"prompt": "Summarise the main differences between TCP and UDP", "label": "moderate"}
+{"prompt": "Explain how a hash map handles collisions", "label": "moderate"}
+{"prompt": "Draft a polite email asking my landlord to fix the heating", "label": "moderate"}
+{"prompt": "Write a SQL query that returns the top 5 customers by total order value", "label": "moderate"}
+{"prompt": "Explain the difference between precision and recall with an example", "label": "moderate"}
+{"prompt": "Fix this: for i in range(10) print(i)", "label": "moderate"}
+{"prompt": "Write a short poem about autumn", "label": "moderate"}
+{"prompt": "Explain what overfitting is and how to detect it", "label": "moderate"}
+{"prompt": "Calculate the compound interest on 5000 at 4% for 3 years and show the steps", "label": "moderate"}
+{"prompt": "Write a regex that matches a Canadian postal code", "label": "moderate"}
+{"prompt": "How do I undo my last git commit but keep the changes?", "label": "moderate"}
+{"prompt": "Compare REST and GraphQL for a mobile app", "label": "moderate"}
+{"prompt": "Write unit tests for a function that adds two numbers", "label": "moderate"}
+{"prompt": "Explain how gradient descent works to a new developer", "label": "moderate"}
+{"prompt": "Create a Dockerfile for a small Node app", "label": "moderate"}
+{"prompt": "What are the pros and cons of server-side rendering?", "label": "moderate"}
+{"prompt": "Rewrite this sentence to sound more formal: we gotta ship it soon", "label": "moderate"}
+{"prompt": "Outline a blog post about learning to cook", "label": "moderate"}
+{"prompt": "Write a TypeScript type for a paginated API response", "label": "moderate"}
+{"prompt": "Explain the CAP theorem in a few paragraphs", "label": "moderate"}
+{"prompt": "Give me a week of vegetarian dinner ideas with a shopping list", "label": "moderate"}
+{"prompt": "How does HTTPS establish a secure connection?", "label": "moderate"}
+{"prompt": "Write a bash script that backs up a folder with today's date", "label": "moderate"}
+{"prompt": "Solve 3x + 7 = 2x - 5 and explain each step", "label": "moderate"}
+{"prompt": "Suggest five names for a coffee shop and say why", "label": "moderate"}
+{"prompt": "Explain the difference between a process and a thread", "label": "moderate"}
+{"prompt": "Write a product description for a waterproof backpack", "label": "moderate"}
+{"prompt": "Debug why my React component re-renders on every keystroke", "label": "moderate"}
+{"prompt": "Describe how a vaccine trains the immune system", "label": "moderate"}
+{"prompt": "Design a rate limiter for a multi-region API that stays accurate during network partitions, and justify the trade-offs", "label": "complex"}
+{"prompt": "Prove that there are infinitely many primes and then explain where the proof would fail for twin primes", "label": "complex"}
+{"prompt": "Our p99 latency doubled after a deploy but CPU is flat. Walk through a systematic investigation and what evidence would rule each cause out", "label": "complex"}
+{"prompt": "Architect a multi-tenant billing system with usage metering, idempotent invoicing and audit logs", "label": "complex"}
+{"prompt": "Derive the backpropagation equations for a two layer network with softmax and cross-entropy loss", "label": "complex"}
+{"prompt": "Plan a zero-downtime migration of a 2 TB Postgres table to a new partitioned schema, including rollback", "label": "complex"}
+{"prompt": "Implement an LRU cache with O(1) operations that is thread safe, then analyse its contention behaviour and propose sharding", "label": "complex"}
+{"prompt": "Evaluate whether we should fine-tune or use retrieval for a support bot, considering cost, freshness, privacy and evaluation", "label": "complex"}
+{"prompt": "Design an evaluation plan for a fraud model with 0.1% positives, delayed labels and drifting behaviour", "label": "complex"}
+{"prompt": "Refactor our monolith into services: propose boundaries, data ownership, the order of extraction and the failure modes", "label": "complex"}
+{"prompt": "Write a compiler front end for arithmetic expressions with variables: tokenizer, parser, type checks and tests", "label": "complex"}
+{"prompt": "Analyse the security of a password reset flow that emails a sequential token, and redesign it", "label": "complex"}
+{"prompt": "Given conflicting A/B test results across countries, explain possible Simpson's paradox and how to re-analyse the data", "label": "complex"}
+{"prompt": "Design a distributed job scheduler with exactly-once semantics where possible, and state where it is impossible", "label": "complex"}
+{"prompt": "Optimise this pipeline that joins three large tables nightly and keeps running out of memory, covering partitioning, skew and incremental loads", "label": "complex"}
+{"prompt": "Create a threat model for an AI agent that can run shell commands and browse the web", "label": "complex"}
+{"prompt": "Compare three consensus algorithms and recommend one for a five node configuration store, with failure scenarios", "label": "complex"}
+{"prompt": "Build a recommendation system for a new marketplace with no interaction data, from cold start through to online evaluation", "label": "complex"}
+{"prompt": "Our distributed training run diverges only when using more than four nodes. Give a debugging strategy", "label": "complex"}
+{"prompt": "Write a detailed technical proposal for moving from batch to streaming analytics, including cost model and risks", "label": "complex"}
+{"prompt": "Model the queueing behaviour of an LLM server with batching and derive how batch size affects tail latency", "label": "complex"}
+{"prompt": "Design the database schema, API and concurrency control for a seat booking system that must never oversell", "label": "complex"}
+{"prompt": "Explain and fix a deadlock between two services that call each other while holding database locks", "label": "complex"}
+{"prompt": "Develop a go to market strategy for a developer tool, with segments, pricing, channels and the metrics that would falsify it", "label": "complex"}
+{"prompt": "Implement consistent hashing with virtual nodes and prove how keys move when a node is added", "label": "complex"}
+{"prompt": "Audit this architecture for single points of failure: one load balancer, two app servers, one database, one cache", "label": "complex"}
+{"prompt": "Design a data labelling process with inter-annotator agreement, adjudication and quality gates", "label": "complex"}
+{"prompt": "Reason through how to shard a chat application so that group messages stay ordered", "label": "complex"}
+{"prompt": "Propose a caching strategy for an LLM gateway that avoids serving wrong answers to similar but different questions", "label": "complex"}
+{"prompt": "Given a memory budget, decide how to split it between prompt compression and KV cache quantisation and describe the experiments", "label": "complex"}

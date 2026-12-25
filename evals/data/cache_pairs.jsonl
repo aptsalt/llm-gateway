@@ -1,0 +1,40 @@
+{"a": "How do I reset my password?", "b": "What are the steps to reset my password?", "same_answer": true}
+{"a": "What is the capital of France?", "b": "Tell me France's capital city", "same_answer": true}
+{"a": "How do I cancel my subscription?", "b": "I want to cancel my subscription, how?", "same_answer": true}
+{"a": "Explain how a hash map works", "b": "How does a hash map work?", "same_answer": true}
+{"a": "What is your refund policy?", "b": "Can you explain the refund policy?", "same_answer": true}
+{"a": "How can I reverse a string in Python?", "b": "Python: how to reverse a string", "same_answer": true}
+{"a": "What time does the store open?", "b": "When does the store open?", "same_answer": true}
+{"a": "Summarise the plot of Hamlet", "b": "Give me a summary of Hamlet's plot", "same_answer": true}
+{"a": "How do I install Node.js on Ubuntu?", "b": "Steps for installing Node.js on Ubuntu", "same_answer": true}
+{"a": "What causes rain?", "b": "Why does it rain?", "same_answer": true}
+{"a": "How do I delete a git branch?", "b": "What is the command to delete a branch in git?", "same_answer": true}
+{"a": "What is machine learning?", "b": "Can you define machine learning?", "same_answer": true}
+{"a": "How much does the pro plan cost?", "b": "What is the price of the pro plan?", "same_answer": true}
+{"a": "Convert 100 USD to CAD", "b": "How much is 100 US dollars in Canadian dollars?", "same_answer": true}
+{"a": "How do I contact support?", "b": "What is the way to reach customer support?", "same_answer": true}
+{"a": "Why is the sky blue?", "b": "What makes the sky look blue?", "same_answer": true}
+{"a": "How do I export my data?", "b": "Is there a way to export my data?", "same_answer": true}
+{"a": "What is a REST API?", "b": "Explain what a REST API is", "same_answer": true}
+{"a": "How can I improve my sleep?", "b": "Tips for sleeping better", "same_answer": true}
+{"a": "How do I merge two dictionaries in Python?", "b": "Python merge two dicts", "same_answer": true}
+{"a": "How do I reset my password?", "b": "How do I reset my router?", "same_answer": false}
+{"a": "What is the capital of France?", "b": "What is the capital of Peru?", "same_answer": false}
+{"a": "How do I cancel my subscription?", "b": "How do I upgrade my subscription?", "same_answer": false}
+{"a": "How do I enable two-factor authentication?", "b": "How do I disable two-factor authentication?", "same_answer": false}
+{"a": "What is your refund policy?", "b": "What is your privacy policy?", "same_answer": false}
+{"a": "How can I reverse a string in Python?", "b": "How can I reverse a string in Java?", "same_answer": false}
+{"a": "What time does the store open?", "b": "What time does the store close?", "same_answer": false}
+{"a": "Summarise the plot of Hamlet", "b": "Summarise the plot of Macbeth", "same_answer": false}
+{"a": "How do I install Node.js on Ubuntu?", "b": "How do I uninstall Node.js on Ubuntu?", "same_answer": false}
+{"a": "What is 15 percent of 80?", "b": "What is 15 percent of 800?", "same_answer": false}
+{"a": "How do I delete a git branch?", "b": "How do I delete a git tag?", "same_answer": false}
+{"a": "Convert 100 USD to CAD", "b": "Convert 100 CAD to USD", "same_answer": false}
+{"a": "How much does the pro plan cost?", "b": "How much does the team plan cost?", "same_answer": false}
+{"a": "Who won the 2018 World Cup?", "b": "Who won the 2022 World Cup?", "same_answer": false}
+{"a": "Is it safe to take ibuprofen with food?", "b": "Is it safe to take ibuprofen with warfarin?", "same_answer": false}
+{"a": "Sort this list in ascending order: 3 1 2", "b": "Sort this list in descending order: 3 1 2", "same_answer": false}
+{"a": "How do I export my data?", "b": "How do I import my data?", "same_answer": false}
+{"a": "Translate hello into Spanish", "b": "Translate hello into German", "same_answer": false}
+{"a": "What is the maximum file size for uploads?", "b": "What is the minimum file size for uploads?", "same_answer": false}
+{"a": "Show my invoices from March", "b": "Show my invoices from May", "same_answer": false}
