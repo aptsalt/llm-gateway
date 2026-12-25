@@ -17,7 +17,7 @@ flowchart TD
     G --> T["Tenant lookup: key to organization<br/>middleware/tenant.ts (needs PostgreSQL)"]
     T --> V["Zod validation<br/>gateway/validator.ts"]
     V -->|"bad body"| E400["400"]
-    V --> B["Database keys only: monthly budget,<br/>then requests per minute in Redis"]
+    V --> B["Database keys: monthly budget,<br/>then requests per minute in Redis.<br/>Every caller: global budget"]
     B -->|"over limit"| E429["429"]
     B --> S{"stream?"}
     S -->|"no, x-cache on"| L["Similarity cache lookup<br/>cache/semantic-cache.ts"]
@@ -47,7 +47,7 @@ flowchart TD
 - **Rate complexity with a fitted linear model, not an LLM call.** It adds no network hop and no cost. The price is accuracy: 0.624 on the 93-prompt length-matched test set and 0.685 on 238 human-written prompts, where always answering `moderate` scores 0.681.
 - **Static model profiles drive routing.** Cost, quality score and starting latency for each model are constants in `src/router/capabilities.ts`, so routing is deterministic and testable without providers. Only latency is updated from live traffic (a moving average, non-streaming requests only); quality scores are not fed back from the benchmark runner.
 - **Cache by embedding similarity at a 0.95 threshold.** This can serve paraphrases, which an exact-match cache cannot. On the 40-pair eval it serves 35% of paraphrases and gives a wrong answer for 10% of near-identical but different questions. Lookup reads every entry in the organization's index and compares in process, so cost grows linearly with cache size.
-- **Redis and PostgreSQL are optional.** The server starts without either, which makes a local run a single command. Without Redis there is no cache and no rate limiting; without PostgreSQL there are no stored keys, budgets or request logs, and none of those checks run.
+- **Redis and PostgreSQL are optional.** The server starts without either, which makes a local run a single command. Without Redis there is no cache and no rate limiting; without PostgreSQL there are no stored keys, per-key budgets or request logs; only the in-memory global budget is checked.
 - **Breaker state, global budget counters and routing config live in process memory.** No coordination is needed and reads are free. They reset on restart and are not shared between instances, so the design is single-instance as written.
 - **Streaming commits to one provider.** The provider is chosen before the first byte, so the client never sees a stream restart. A failure mid-stream ends the stream with an error chunk and no failover; streamed token counts are estimated from character length, and streamed requests skip the cache.
 - **Fallbacks keep the caller's model name.** The primary provider receives the model the router chose; fallback providers receive the name the client sent and resolve it themselves. This keeps the chain simple, but a fallback is not re-scored by the router.
@@ -59,8 +59,7 @@ flowchart TD
 - Tool calls and multimodal content are not supported: message content is a plain string.
 - Per-organization routing settings and provider keys are loaded by the tenant middleware but not applied to the request; `src/providers/tenant-registry.ts` is not called from the request path.
 - Stripe billing code in `src/billing/` is not mounted on any route. The organization's monthly token counter is only incremented inside that code, so the organization-level budget check reads a counter the request path never advances.
-- Streamed requests do not record usage against the key or the global budget.
-- Requests authenticated by a key from `GATEWAY_API_KEYS`, or sent without a key, pass no budget or rate-limit check; those apply only to keys stored in PostgreSQL.
+- Requests authenticated by a key from `GATEWAY_API_KEYS`, or sent without a key, are held to the global budget only; per-key budgets and the requests-per-minute limit apply only to keys stored in PostgreSQL.
 - A tokens-per-minute limiter exists in `src/budget/rate-limiter.ts` but is not called; only requests per minute is enforced.
 - Routing weights saved through `PUT /api/admin/routing` are not used for scoring: the router always scores with the built-in preset for the active strategy. The saved strategy name and fallback chain do take effect. The request body of that endpoint is not validated.
 - The pages under `/dashboard/*` in the Next.js app show hard-coded demo data (stated in the README).

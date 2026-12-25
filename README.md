@@ -255,7 +255,7 @@ Model IDs are hard-coded in `src/providers/` and were checked against each vendo
 ### How Routing Works
 
 1. **Classify** — Regex patterns pick required capabilities (code, math, creative writing). Complexity comes from the last user message: multi-step verbs, reasoning cues, constraint and question counts, task requests and lookup phrasing, plus conversation depth and very long context
-2. **Score** — Each healthy model profile (static table in `src/router/capabilities.ts`) is scored: `cost × weight + quality × weight + latency × weight`
+2. **Score** — Each healthy model profile (static table in `src/router/capabilities.ts`) is scored: `cost × weight + quality × weight + latency × weight`. Quality counts double for `complex` prompts
 3. **Prefer Local** — If an Ollama model scores within 70% of the best, it wins (configurable)
 4. **Fallback** — If primary fails, the fallback chain tries alternatives with exponential backoff
 
@@ -419,7 +419,7 @@ llm-gateway/
 │       ├── schema.ts            # Drizzle schema
 │       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 157 tests across 18 files
+├── tests/                       # 168 tests across 19 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
@@ -528,8 +528,8 @@ CACHE_SIMILARITY_THRESHOLD=0.95
 CACHE_MAX_ENTRIES=10000
 
 # Budget
-GLOBAL_MONTHLY_USD_BUDGET=100           # Optional global limit
-GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Optional global limit
+GLOBAL_MONTHLY_USD_BUDGET=100           # Optional limit across all callers, counted in memory per process
+GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Same; both reset on restart and at the start of a month
 
 # Admin
 ADMIN_API_KEY=                          # admin routes are disabled until set

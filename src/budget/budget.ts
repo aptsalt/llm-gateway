@@ -13,10 +13,16 @@ export interface GlobalBudget {
   monthlyTokens?: number;
 }
 
+function currentMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth()}`;
+}
+
 export class BudgetEnforcer {
   private globalBudget: GlobalBudget;
   private globalTokensUsed = 0;
   private globalCostUsed = 0;
+  private month = currentMonth();
 
   constructor(globalBudget?: GlobalBudget) {
     this.globalBudget = globalBudget ?? {};
@@ -49,22 +55,9 @@ export class BudgetEnforcer {
     }
 
     // Check global budget
-    if (this.globalBudget.monthlyUsd && this.globalCostUsed >= this.globalBudget.monthlyUsd) {
-      return {
-        allowed: false,
-        reason: `Global monthly cost budget exceeded`,
-        tokenUsagePercent,
-        costUsagePercent,
-      };
-    }
-
-    if (this.globalBudget.monthlyTokens && this.globalTokensUsed >= this.globalBudget.monthlyTokens) {
-      return {
-        allowed: false,
-        reason: `Global monthly token budget exceeded`,
-        tokenUsagePercent,
-        costUsagePercent,
-      };
+    const globalReason = this.checkGlobalBudget();
+    if (globalReason) {
+      return { allowed: false, reason: globalReason, tokenUsagePercent, costUsagePercent };
     }
 
     // Check alert thresholds
@@ -83,17 +76,36 @@ export class BudgetEnforcer {
     };
   }
 
+  /** The reason the global budget is spent, or undefined while there is some left. Applies to every caller. */
+  checkGlobalBudget(): string | undefined {
+    this.rollMonth();
+    const { monthlyUsd, monthlyTokens } = this.globalBudget;
+    if (monthlyUsd && this.globalCostUsed >= monthlyUsd) return "Global monthly cost budget exceeded";
+    if (monthlyTokens && this.globalTokensUsed >= monthlyTokens) return "Global monthly token budget exceeded";
+    return undefined;
+  }
+
   recordGlobalUsage(tokens: number, costUsd: number): void {
+    this.rollMonth();
     this.globalTokensUsed += tokens;
     this.globalCostUsed += costUsd;
   }
 
   getGlobalUsage(): { tokensUsed: number; costUsed: number; budget: GlobalBudget } {
+    this.rollMonth();
     return {
       tokensUsed: this.globalTokensUsed,
       costUsed: this.globalCostUsed,
       budget: this.globalBudget,
     };
+  }
+
+  private rollMonth(): void {
+    const month = currentMonth();
+    if (month === this.month) return;
+    this.month = month;
+    this.globalTokensUsed = 0;
+    this.globalCostUsed = 0;
   }
 
   private getCostPercent(apiKey: ApiKeyRecord): number {

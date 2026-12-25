@@ -192,16 +192,16 @@ export class Router {
     const costScore = Math.max(0, 1 - avgCost / maxCost);
 
     // Quality score (already 0-100, normalize to 0-1)
-    let qualityScore = profile.qualityScore / 100;
-    // Boost quality importance for complex tasks
-    if (isComplex) {
-      qualityScore = Math.pow(qualityScore, 0.8); // Reduce penalty for high quality
-    }
+    const qualityScore = profile.qualityScore / 100;
+    // Quality counts double for complex tasks, so they never get a weaker model than easy ones
+    const qualityWeight = isComplex ? weights.quality * 2 : weights.quality;
 
     // Latency score (lower is better)
     const maxLatency = 5000; // 5 seconds as max reference
     const latencyScore = Math.max(0, 1 - profile.avgLatencyMs / maxLatency);
 
-    return weights.cost * costScore + weights.quality * qualityScore + weights.latency * latencyScore;
+    const total = weights.cost * costScore + qualityWeight * qualityScore + weights.latency * latencyScore;
+    // Keep scores on the same 0-1 scale after the extra weight
+    return isComplex ? total / (weights.cost + qualityWeight + weights.latency || 1) : total;
   }
 }
