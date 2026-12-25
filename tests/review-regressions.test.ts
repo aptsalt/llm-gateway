@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyRequest } from "../src/router/classifier.js";
 import { BudgetEnforcer } from "../src/budget/budget.js";
+import { ProviderRegistry } from "../src/providers/registry.js";
+import { capabilityMap } from "../src/router/capabilities.js";
+import { Router } from "../src/router/router.js";
 import { chat, fakeOllama, loadApp } from "./helpers.js";
 
 const user = (content: string) => [{ role: "user", content }];
@@ -143,5 +146,29 @@ describe("a client that disconnects mid-stream", () => {
     const { tokensUsed } = (await (await gateway.app.request("/api/budget")).json()) as { tokensUsed: number };
     expect(tokensUsed).toBeGreaterThan(0);
     expect(upstreamCancelled).toBe(6);
+  });
+});
+
+describe("routing a complex prompt", () => {
+  // Before the fix the "boost" flattened the quality score, so complex prompts got the weaker model.
+  it("never picks a lower-quality model than an easy prompt gets", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test");
+    const { OpenAIProvider } = await import("../src/providers/openai.js");
+    const registry = new ProviderRegistry();
+    registry.register(new OpenAIProvider("test"));
+    const router = new Router(registry);
+    const pick = (content: string, strategy: "cost" | "quality" | "latency" | "balanced") => {
+      const { modelId } = router.route({
+        model: "auto", stream: false, n: 1, "x-cache": true, "x-routing-strategy": strategy, messages: [{ role: "user", content }],
+      });
+      return capabilityMap.getProfile("openai", modelId)!.qualityScore;
+    };
+    const hard = "Design a distributed database that must never lose writes, prove the algorithm is correct, and analyze the trade-offs versus sharding under load.";
+    expect(classifyRequest(user(hard)).complexity).toBe("complex");
+    expect(classifyRequest(user("hello")).complexity).toBe("simple");
+    for (const strategy of ["cost", "quality", "latency", "balanced"] as const) {
+      expect(pick(hard, strategy)).toBeGreaterThanOrEqual(pick("hello", strategy));
+    }
+    vi.unstubAllEnvs();
   });
 });
