@@ -72,6 +72,8 @@ Most teams deploying LLMs either:
 
 LLM Gateway sits between your app and LLM providers behind one API.
 
+For the request path, the files that matter and the trade-offs, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 | Feature | What It Does |
 |---------|-------------|
 | **Routing** | A small linear model over text cues rates prompt complexity without a model call (62% on length-matched prompts, 69% on human-written ones, see [Evaluation](#evaluation)); a weighted cost/quality/latency score picks the provider |
