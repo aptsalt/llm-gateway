@@ -1,134 +1,393 @@
 {
   "routing": {
-    "prompts": 90,
     "labels": [
       "simple",
       "moderate",
       "complex"
     ],
-    "classifier": {
-      "accuracy": 0.4778,
-      "macroF1": 0.3766,
-      "perClass": {
-        "simple": {
-          "precision": 0.4167,
-          "recall": 1,
-          "f1": 0.5882,
-          "support": 30
-        },
-        "moderate": {
-          "precision": 0.7222,
-          "recall": 0.4333,
-          "f1": 0.5417,
-          "support": 30
-        },
-        "complex": {
-          "precision": 0,
-          "recall": 0,
-          "f1": 0,
-          "support": 30
-        }
-      },
-      "confusion": [
-        [
-          30,
-          0,
-          0
-        ],
-        [
-          17,
-          13,
-          0
-        ],
-        [
-          25,
-          5,
-          0
-        ]
-      ]
+    "lengthCutoffs": {
+      "low": 102,
+      "high": 355
     },
-    "lengthBaseline": {
-      "accuracy": 0.9556,
-      "macroF1": 0.9555,
-      "perClass": {
-        "simple": {
-          "precision": 0.9333,
-          "recall": 0.9333,
-          "f1": 0.9333,
-          "support": 30
+    "test": {
+      "prompts": 90,
+      "classifier": {
+        "accuracy": 0.8222,
+        "macroF1": 0.8256,
+        "perClass": {
+          "simple": {
+            "precision": 0.9615,
+            "recall": 0.8333,
+            "f1": 0.8929,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.6591,
+            "recall": 0.9667,
+            "f1": 0.7838,
+            "support": 30
+          },
+          "complex": {
+            "precision": 1,
+            "recall": 0.6667,
+            "f1": 0.8,
+            "support": 30
+          }
         },
-        "moderate": {
-          "precision": 0.9333,
-          "recall": 0.9333,
-          "f1": 0.9333,
-          "support": 30
-        },
-        "complex": {
-          "precision": 1,
-          "recall": 1,
-          "f1": 1,
-          "support": 30
-        }
-      },
-      "confusion": [
-        [
-          28,
-          2,
-          0
-        ],
-        [
-          2,
-          28,
-          0
-        ],
-        [
-          0,
-          0,
-          30
+        "confusion": [
+          [
+            25,
+            5,
+            0
+          ],
+          [
+            1,
+            29,
+            0
+          ],
+          [
+            0,
+            10,
+            20
+          ]
         ]
-      ]
+      },
+      "previousClassifier": {
+        "accuracy": 0.4222,
+        "macroF1": 0.327,
+        "perClass": {
+          "simple": {
+            "precision": 0.3766,
+            "recall": 0.9667,
+            "f1": 0.5421,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.8182,
+            "recall": 0.3,
+            "f1": 0.439,
+            "support": 30
+          },
+          "complex": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            29,
+            0,
+            1
+          ],
+          [
+            20,
+            9,
+            1
+          ],
+          [
+            28,
+            2,
+            0
+          ]
+        ]
+      },
+      "lengthBaseline": {
+        "accuracy": 0.5111,
+        "macroF1": 0.5032,
+        "perClass": {
+          "simple": {
+            "precision": 0.4595,
+            "recall": 0.5667,
+            "f1": 0.5075,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.4545,
+            "recall": 0.6667,
+            "f1": 0.5405,
+            "support": 30
+          },
+          "complex": {
+            "precision": 1,
+            "recall": 0.3,
+            "f1": 0.4615,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            17,
+            13,
+            0
+          ],
+          [
+            10,
+            20,
+            0
+          ],
+          [
+            10,
+            11,
+            9
+          ]
+        ]
+      }
     },
-    "majorityBaseline": {
-      "accuracy": 0.3333,
-      "macroF1": 0.1667,
-      "perClass": {
-        "simple": {
-          "precision": 0.3333,
-          "recall": 1,
-          "f1": 0.5,
-          "support": 30
+    "dev": {
+      "prompts": 90,
+      "classifier": {
+        "accuracy": 0.8889,
+        "macroF1": 0.8915,
+        "perClass": {
+          "simple": {
+            "precision": 1,
+            "recall": 0.8667,
+            "f1": 0.9286,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.75,
+            "recall": 1,
+            "f1": 0.8571,
+            "support": 30
+          },
+          "complex": {
+            "precision": 1,
+            "recall": 0.8,
+            "f1": 0.8889,
+            "support": 30
+          }
         },
-        "moderate": {
-          "precision": 0,
-          "recall": 0,
-          "f1": 0,
-          "support": 30
-        },
-        "complex": {
-          "precision": 0,
-          "recall": 0,
-          "f1": 0,
-          "support": 30
-        }
-      },
-      "confusion": [
-        [
-          30,
-          0,
-          0
-        ],
-        [
-          30,
-          0,
-          0
-        ],
-        [
-          30,
-          0,
-          0
+        "confusion": [
+          [
+            26,
+            4,
+            0
+          ],
+          [
+            0,
+            30,
+            0
+          ],
+          [
+            0,
+            6,
+            24
+          ]
         ]
-      ]
-    }
+      },
+      "previousClassifier": {
+        "accuracy": 0.4444,
+        "macroF1": 0.343,
+        "perClass": {
+          "simple": {
+            "precision": 0.4143,
+            "recall": 0.9667,
+            "f1": 0.58,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.5789,
+            "recall": 0.3667,
+            "f1": 0.449,
+            "support": 30
+          },
+          "complex": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            29,
+            1,
+            0
+          ],
+          [
+            18,
+            11,
+            1
+          ],
+          [
+            23,
+            7,
+            0
+          ]
+        ]
+      },
+      "lengthBaseline": {
+        "accuracy": 0.5333,
+        "macroF1": 0.5283,
+        "perClass": {
+          "simple": {
+            "precision": 0.4737,
+            "recall": 0.6,
+            "f1": 0.5294,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.4762,
+            "recall": 0.6667,
+            "f1": 0.5556,
+            "support": 30
+          },
+          "complex": {
+            "precision": 1,
+            "recall": 0.3333,
+            "f1": 0.5,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            18,
+            12,
+            0
+          ],
+          [
+            10,
+            20,
+            0
+          ],
+          [
+            10,
+            10,
+            10
+          ]
+        ]
+      }
+    },
+    "earlierSet": {
+      "prompts": 90,
+      "classifier": {
+        "accuracy": 0.7444,
+        "macroF1": 0.7332,
+        "perClass": {
+          "simple": {
+            "precision": 0.8966,
+            "recall": 0.8667,
+            "f1": 0.8814,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.5957,
+            "recall": 0.9333,
+            "f1": 0.7273,
+            "support": 30
+          },
+          "complex": {
+            "precision": 0.9286,
+            "recall": 0.4333,
+            "f1": 0.5909,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            26,
+            4,
+            0
+          ],
+          [
+            1,
+            28,
+            1
+          ],
+          [
+            2,
+            15,
+            13
+          ]
+        ]
+      },
+      "previousClassifier": {
+        "accuracy": 0.4778,
+        "macroF1": 0.3766,
+        "perClass": {
+          "simple": {
+            "precision": 0.4167,
+            "recall": 1,
+            "f1": 0.5882,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0.7222,
+            "recall": 0.4333,
+            "f1": 0.5417,
+            "support": 30
+          },
+          "complex": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            30,
+            0,
+            0
+          ],
+          [
+            17,
+            13,
+            0
+          ],
+          [
+            25,
+            5,
+            0
+          ]
+        ]
+      },
+      "lengthBaseline": {
+        "accuracy": 0.3333,
+        "macroF1": 0.202,
+        "perClass": {
+          "simple": {
+            "precision": 0.4348,
+            "recall": 1,
+            "f1": 0.6061,
+            "support": 30
+          },
+          "moderate": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 30
+          },
+          "complex": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 30
+          }
+        },
+        "confusion": [
+          [
+            30,
+            0,
+            0
+          ],
+          [
+            30,
+            0,
+            0
+          ],
+          [
+            9,
+            21,
+            0
+          ]
+        ]
+      }
+    },
+    "earlierSetLengthFittedThere": 0.9556
   },
   "cache": {
     "pairs": 40,
