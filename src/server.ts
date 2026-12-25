@@ -27,6 +27,7 @@ import { RequestLogger } from "./observability/logger.js";
 import { metricsRegistry, updateGatewayGauges } from "./observability/metrics.js";
 import { connectDatabase } from "./db/connect.js";
 import { createAdminAuth, redactOrganization } from "./middleware/admin.js";
+import { createApiKeyGate, isApiKeyRequired, parseKeys } from "./middleware/api-key.js";
 import { createChatHandler, type HandlerDeps } from "./gateway/handler.js";
 import { BenchmarkRunner } from "./benchmark/runner.js";
 import { ALL_BENCHMARK_TASKS, CATEGORIES } from "./benchmark/tasks.js";
@@ -79,7 +80,20 @@ export async function createApp() {
   const database = await connectDatabase(env.DATABASE_URL);
   const db = database?.db ?? null;
 
-  // Tenant resolution middleware (must be after DB init)
+  // API-key gate, then tenant resolution (both need to know whether there is a database)
+  const gateOptions = {
+    required: env.REQUIRE_API_KEY,
+    nodeEnv: env.NODE_ENV,
+    staticKeys: env.GATEWAY_API_KEYS,
+    adminKey: env.ADMIN_API_KEY,
+    hasDatabase: db !== null,
+  };
+  if (!isApiKeyRequired(gateOptions)) {
+    console.warn("/v1/* accepts requests without an API key (set REQUIRE_API_KEY=true to require one)");
+  } else if (!db && parseKeys(env.GATEWAY_API_KEYS).length === 0) {
+    console.warn("An API key is required but GATEWAY_API_KEYS is empty and there is no database");
+  }
+  app.use("/v1/*", createApiKeyGate(gateOptions));
   app.use("/v1/*", createTenantMiddleware(db as any));
 
   // Initialize providers

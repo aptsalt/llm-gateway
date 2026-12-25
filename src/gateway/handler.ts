@@ -52,7 +52,9 @@ export function createChatHandler(deps: HandlerDeps) {
       const request = parseResult.data;
 
       // Auth & budget check
-      const apiKeyHeader = c.req.header("Authorization")?.replace("Bearer ", "") ?? request["x-budget-key"];
+      // A key the gate already accepted from the environment has no database record.
+      const bearer = c.get("staticKey") ? undefined : c.req.header("Authorization")?.replace("Bearer ", "");
+      const apiKeyHeader = bearer ?? request["x-budget-key"];
       let apiKeyRecord = null;
 
       if (apiKeyHeader && deps.apiKeyManager) {

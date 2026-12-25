@@ -40,13 +40,13 @@ export default function PlaygroundPage() {
   const [models, setModels] = useState<ModelInfo[]>([]);
 
   useEffect(() => {
-    fetch(`${GATEWAY_URL}/v1/models`)
+    fetch(`${GATEWAY_URL}/v1/models`, { headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {} })
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {
         if (data?.data) setModels(data.data as ModelInfo[]);
       })
       .catch(() => {});
-  }, []);
+  }, [apiKey]);
 
   const modelsByProvider = models.reduce<Record<string, ModelInfo[]>>((acc, m) => {
     const provider = m.owned_by || "unknown";

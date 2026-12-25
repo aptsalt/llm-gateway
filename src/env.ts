@@ -11,6 +11,12 @@ const envSchema = z.object({
   TOGETHER_API_KEY: z.string().optional(),
   OLLAMA_URL: z.string().default("http://localhost:11434"),
   ADMIN_API_KEY: z.string().optional(),
+  // API-key gate for /v1/*. Unset means: required when NODE_ENV is production.
+  REQUIRE_API_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["true", "false"]).transform((value) => value === "true").optional()
+  ),
+  GATEWAY_API_KEYS: z.string().optional(),
   ENABLE_METRICS: z.coerce.boolean().default(true),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   REDACT_PROMPTS: z.coerce.boolean().default(true),
