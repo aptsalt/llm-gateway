@@ -71,7 +71,6 @@ Most teams deploying LLMs either:
 ## The Solution
 
 LLM Gateway sits between your app and LLM providers behind one API.
-
 For the request path, the files that matter and the trade-offs, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 | Feature | What It Does |
