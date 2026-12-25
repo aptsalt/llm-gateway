@@ -31,7 +31,10 @@ interface OpenAIStreamChunk {
   }>;
 }
 
+// USD per 1k tokens. The gpt-4o entries only serve requests that name them, until they shut down on 2027-01-14.
 const MODEL_COSTS: Record<string, { input: number; output: number }> = {
+  "gpt-6.2-sol": { input: 0.002, output: 0.01 },
+  "gpt-6-luna": { input: 0.0001, output: 0.0005 },
   "gpt-4o": { input: 0.0025, output: 0.01 },
   "gpt-4o-mini": { input: 0.00015, output: 0.0006 },
 };
@@ -54,17 +57,7 @@ export class OpenAIProvider implements LLMProvider {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.apiKey}`,
       },
-      body: JSON.stringify({
-        model,
-        messages: request.messages,
-        temperature: request.temperature,
-        max_tokens: request.max_tokens,
-        top_p: request.top_p,
-        stop: request.stop,
-        presence_penalty: request.presence_penalty,
-        frequency_penalty: request.frequency_penalty,
-        stream: false,
-      }),
+      body: JSON.stringify({ ...this.body(model, request), stream: false }),
     });
 
     if (!response.ok) {
@@ -88,6 +81,22 @@ export class OpenAIProvider implements LLMProvider {
     };
   }
 
+  /** GPT-6 models reason by default: they take max_completion_tokens and can reject sampling settings. */
+  private body(model: string, request: ChatRequest) {
+    const { messages, max_tokens } = request;
+    if (model.startsWith("gpt-6")) return { model, messages, max_completion_tokens: max_tokens };
+    return {
+      model,
+      messages,
+      max_tokens,
+      temperature: request.temperature,
+      top_p: request.top_p,
+      stop: request.stop,
+      presence_penalty: request.presence_penalty,
+      frequency_penalty: request.frequency_penalty,
+    };
+  }
+
   async *chatStream(request: ChatRequest): AsyncIterable<ChatChunk> {
     const model = this.resolveModel(request.model);
     const response = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -96,13 +105,7 @@ export class OpenAIProvider implements LLMProvider {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.apiKey}`,
       },
-      body: JSON.stringify({
-        model,
-        messages: request.messages,
-        temperature: request.temperature,
-        max_tokens: request.max_tokens,
-        stream: true,
-      }),
+      body: JSON.stringify({ ...this.body(model, request), stream: true }),
     });
 
     if (!response.ok) {
@@ -189,10 +192,10 @@ export class OpenAIProvider implements LLMProvider {
 
   resolveModel(model: string): string {
     const virtualModels: Record<string, string> = {
-      auto: "gpt-4o",
-      fast: "gpt-4o-mini",
-      cheap: "gpt-4o-mini",
-      quality: "gpt-4o",
+      auto: "gpt-6-luna",
+      fast: "gpt-6-luna",
+      cheap: "gpt-6-luna",
+      quality: "gpt-6.2-sol",
     };
     return virtualModels[model] ?? model;
   }
@@ -203,12 +206,13 @@ export class OpenAIProvider implements LLMProvider {
 
   private getCapabilities(model: string): ModelInfo["capabilities"] {
     const base: ModelInfo["capabilities"] = ["general", "instruction-following", "multilingual"];
-    if (model.includes("gpt-4")) base.push("code", "math", "creative");
+    if (model.includes("gpt-4") || model.startsWith("gpt-6")) base.push("code", "math", "creative");
     if (model.includes("o1")) base.push("code", "math");
     return base;
   }
 
   private getContextWindow(model: string): number {
+    if (model.startsWith("gpt-6")) return 1050000;
     if (model.includes("gpt-4o")) return 128000;
     if (model.includes("gpt-4-turbo")) return 128000;
     if (model.includes("gpt-3.5")) return 16385;
