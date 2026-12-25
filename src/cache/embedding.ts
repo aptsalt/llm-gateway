@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { env } from "../env.js";
 
 export class EmbeddingService {
@@ -25,7 +26,7 @@ export class EmbeddingService {
       const data = (await response.json()) as { embedding: number[] };
       return data.embedding;
     } catch {
-      // Fallback: simple hash-based pseudo-embedding for when Ollama isn't available
+      // Without an embedding model there is no notion of similar meaning, so match exact text only.
       return this.fallbackEmbed(text);
     }
   }
@@ -42,36 +43,18 @@ export class EmbeddingService {
   }
 
   /**
-   * Fallback pseudo-embedding using character-level hashing.
-   * Not as good as real embeddings but allows cache to function without Ollama.
+   * A unit vector seeded by a SHA-256 of the trimmed, lower-cased text. Equal text scores 1;
+   * different texts score near 0, far below any usable threshold.
    */
   private fallbackEmbed(text: string): number[] {
     const normalized = text.toLowerCase().trim();
     const dim = 384;
-    const embedding = new Float64Array(dim);
-
-    // Simple character n-gram based pseudo-embedding
-    for (let i = 0; i < normalized.length; i++) {
-      const charCode = normalized.charCodeAt(i);
-      for (let j = 0; j < 3; j++) {
-        const idx = (charCode * (j + 1) + i * 7) % dim;
-        embedding[idx] = (embedding[idx] ?? 0) + 1;
-      }
+    const bytes: number[] = [];
+    for (let block = 0; bytes.length < dim / 8; block++) {
+      bytes.push(...createHash("sha256").update(`${block}:${normalized}`).digest());
     }
-
-    // Normalize to unit vector
-    let magnitude = 0;
-    for (let i = 0; i < dim; i++) {
-      magnitude += (embedding[i] ?? 0) ** 2;
-    }
-    magnitude = Math.sqrt(magnitude);
-    if (magnitude > 0) {
-      for (let i = 0; i < dim; i++) {
-        embedding[i] = (embedding[i] ?? 0) / magnitude;
-      }
-    }
-
-    return Array.from(embedding);
+    const unit = 1 / Math.sqrt(dim);
+    return Array.from({ length: dim }, (_, i) => ((bytes[i >> 3]! >> (i & 7)) & 1 ? unit : -unit));
   }
 }
 
