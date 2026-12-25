@@ -2,7 +2,7 @@ import type { MiddlewareHandler } from "hono";
 import { isAdminKey } from "./admin.js";
 
 export interface ApiKeyGateOptions {
-  /** REQUIRE_API_KEY. When unset, the gate is off only for local development and tests. */
+  /** REQUIRE_API_KEY. When unset, the gate is off only if NODE_ENV says development or test. */
   required: boolean | undefined;
   nodeEnv: "development" | "production" | "test";
   /** Comma-separated GATEWAY_API_KEYS. */
