@@ -74,7 +74,7 @@ LLM Gateway sits between your app and LLM providers behind one API.
 
 | Feature | What It Does |
 |---------|-------------|
-| **Routing** | A regex-based classifier rates prompt complexity; a weighted cost/quality/latency score picks the provider |
+| **Routing** | A regex-based classifier rates prompt complexity (82% on a held-out hand-written set, see [Evaluation](#evaluation)); a weighted cost/quality/latency score picks the provider |
 | **Similarity cache** | Redis-backed, cosine similarity (threshold 0.95) over `nomic-embed-text` embeddings from Ollama. Non-streaming requests only |
 | **Circuit breakers and fallback** | When a provider call fails, the next provider in the chain is tried with exponential backoff; providers with an open breaker are skipped, including the primary |
 | **Budgets and rate limits** | Per-key monthly token/USD limits (PostgreSQL) and per-key requests-per-minute (Redis) |
@@ -86,9 +86,9 @@ LLM Gateway sits between your app and LLM providers behind one API.
 - `x-routing-strategy` presets replace the weights saved through `PUT /api/admin/routing`.
 - Streaming requests pick a healthy provider before the stream starts; they cannot fail over midway.
 - Without Ollama, the cache matches exact text only (ignoring case and surrounding space).
-- The complexity classifier is weak on single-turn prompts, and the similarity cache can return the answer to a different question. Both are measured in [Evaluation](#evaluation).
+- The complexity classifier matches English words and misses a third of the `complex` prompts in its held-out set; the similarity cache can return the answer to a different question. Both are measured in [Evaluation](#evaluation).
 - `CACHE_*`, `DEFAULT_ROUTING_STRATEGY`, `ENABLE_METRICS` and `REDACT_PROMPTS` are parsed but not applied.
-- Not production hardened: `/v1/*` accepts requests without an API key, and the read-only status endpoints are open.
+- Not production hardened: `/v1/*` requires an API key only when `NODE_ENV=production` or `REQUIRE_API_KEY=true` (a server started without `NODE_ENV` counts as development and is open), and the read-only status endpoints are always open.
 - Stripe billing code exists in `src/billing/` but is not mounted on any route.
 
 ---
@@ -107,16 +107,16 @@ cp .env.example .env      # read by `npm run dev` and `npm start`
 npm run dev               # http://localhost:4000
 ```
 
-Without Redis there is no cache or rate limiting. Without PostgreSQL the gateway ignores bearer tokens and stores nothing, so the OpenAI SDK works with any placeholder key. That fallback applies only when `DATABASE_URL` is unset: if it is set and the database does not answer, startup fails with an error.
+Without Redis there is no cache or rate limiting. Without PostgreSQL the gateway stores nothing, and in local development it ignores bearer tokens, so the OpenAI SDK works with any placeholder key. That fallback applies only when `DATABASE_URL` is unset: if it is set and the database does not answer, startup fails with an error.
 
 ### Full Stack (Docker Compose)
 
 ```bash
-cp .env.example .env      # add API keys and ADMIN_API_KEY
+cp .env.example .env      # add provider keys, ADMIN_API_KEY and GATEWAY_API_KEYS
 docker compose up -d
 npm install && npm run db:push   # creates the PostgreSQL tables (first run)
 
-# Gateway:    http://localhost:4000
+# Gateway:    http://localhost:4000   (runs in production mode: /v1/* needs a key)
 # Dashboard:  http://localhost:3000
 # Prometheus: http://localhost:9090
 # Grafana:    http://localhost:3001 (admin/admin)
@@ -191,8 +191,8 @@ curl -X POST localhost:4000/v1/chat/completions \
 ```python
 from openai import OpenAI
 
-# With PostgreSQL, use a key created through POST /api/admin/keys.
-# Without a database, any placeholder value works.
+# When a key is required: one from GATEWAY_API_KEYS, or one created through
+# POST /api/admin/keys. Without a database in local development, any value works.
 client = OpenAI(
     base_url="http://localhost:4000/v1",
     api_key="gw-prod-your-key"
@@ -235,10 +235,10 @@ curl -X POST localhost:4000/v1/embeddings \
 | **Ollama** | Local | Always | llama3.2 |
 | **Groq** | Cloud | `GROQ_API_KEY` set | openai/gpt-oss-120b / openai/gpt-oss-20b / openai/gpt-oss-120b |
 | **Together AI** | Cloud | `TOGETHER_API_KEY` set | zai-org/GLM-5.3-Flash / Qwen/Qwen3.5-9B / zai-org/GLM-5.3 |
-| **OpenAI** | Cloud | `OPENAI_API_KEY` set | gpt-4o / gpt-4o-mini / gpt-4o |
+| **OpenAI** | Cloud | `OPENAI_API_KEY` set | gpt-6-luna / gpt-6-luna / gpt-6.2-sol |
 | **Anthropic** | Cloud | `ANTHROPIC_API_KEY` set | claude-sonnet-5-6 / claude-haiku-5-5 / claude-opus-5-6 |
 
-Model IDs are hard-coded in `src/providers/` and were checked against each vendor's published model and deprecation pages in December 2026; they have not been called with real API keys. OpenAI has announced that `gpt-4o` and `gpt-4o-mini` shut down on January 14, 2027 ([deprecations](https://developers.openai.com/api/docs/deprecations)), so update `src/providers/openai.ts` and `src/router/capabilities.ts` before then.
+Model IDs are hard-coded in `src/providers/` and were checked against each vendor's published pages in December 2026; they have not been called with real API keys. OpenAI shuts down `gpt-4o` and `gpt-4o-mini` on January 14, 2027 and names `gpt-6-luna` as the replacement ([deprecations](https://developers.openai.com/api/docs/deprecations)). Requests that name the old models are still forwarded until then. For `gpt-6` models the gateway sends `max_completion_tokens` and drops `temperature`, `top_p`, `stop` and the penalty settings.
 
 ---
 
@@ -253,7 +253,7 @@ Model IDs are hard-coded in `src/providers/` and were checked against each vendo
 
 ### How Routing Works
 
-1. **Classify** — Regex patterns detect code, math and creative writing; message count adds conversation depth
+1. **Classify** — Regex patterns pick required capabilities (code, math, creative writing). Complexity comes from the last user message: multi-step verbs, reasoning cues, constraint and question counts, task requests and lookup phrasing, plus conversation depth and very long context
 2. **Score** — Each healthy model profile (static table in `src/router/capabilities.ts`) is scored: `cost × weight + quality × weight + latency × weight`
 3. **Prefer Local** — If an Ollama model scores within 70% of the best, it wins (configurable)
 4. **Fallback** — If primary fails, the fallback chain tries alternatives with exponential backoff
@@ -288,6 +288,8 @@ curl localhost:4000/api/benchmarks/results
 ## API Reference
 
 ### OpenAI-Compatible Endpoints
+
+When `NODE_ENV=production` or `REQUIRE_API_KEY=true`, these need `Authorization: Bearer <key>`, where the key is listed in `GATEWAY_API_KEYS`, is the admin key, or was created in the database. With neither a database nor `GATEWAY_API_KEYS` (and no admin key), every request is refused.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -414,7 +416,7 @@ llm-gateway/
 │       ├── schema.ts            # Drizzle schema
 │       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 137 tests across 16 files
+├── tests/                       # 149 tests across 18 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
@@ -432,15 +434,17 @@ llm-gateway/
 
 ### Complexity classifier
 
-90 prompts, 30 per class ([`routing_golden.jsonl`](evals/data/routing_golden.jsonl)).
+Held-out test split: 90 prompts, 30 per class, built so that length says little about difficulty ([how it was built](evals/README.md)).
 
-| Decision rule | Accuracy | Macro F1 |
-|---|---|---|
-| Always the same class | 0.333 | |
-| Regex classifier (`classifier.ts`) | 0.478 | 0.377 |
-| Prompt length only | 0.956 | 0.956 |
+| Decision rule | Accuracy | `simple` recall | `moderate` recall | `complex` recall |
+|---|---|---|---|---|
+| Classifier (`classifier.ts`) | 0.822 | 0.833 | 0.967 | 0.667 |
+| Previous classifier | 0.422 | 0.967 | 0.300 | 0.000 |
+| Prompt length only | 0.511 | 0.567 | 0.667 | 0.300 |
 
-The classifier never predicts `complex` for a single-turn prompt in this set: its score needs a long context, a deep conversation or several pattern families at once. A length rule does much better, but read that with care: in this hand-written set length and label are strongly linked (the classes average 26, 52 and 109 characters) and the length cut-offs come from the same set. It shows that the classifier misses an obvious signal, not that length is a good router.
+The length rule's two cut-offs are fitted on the dev split, where the classifier was also tuned (dev accuracy 0.889).
+
+On the earlier 90-prompt set, which was not used for tuning, the classifier scores 0.744 (the previous one 0.478). Prompt length predicts the label in that set, and a length rule with cut-offs fitted to it scores 0.956, well above the classifier. So the classifier is not better than length everywhere. It is the default because difficulty and length need not move together, and the dev-fitted length rule drops to 0.333 on that earlier set.
 
 ### Similarity cache
 
@@ -459,7 +463,7 @@ This eval also found that the old offline fallback (a character-hash vector, use
 
 ### Labels and limits
 
-The prompts, pairs and labels were written by hand for this eval, not sampled from traffic, and were labelled by one annotator. Labels: `simple` is a greeting or a single fact; `moderate` is one bounded task; `complex` needs multi-step design, proof or diagnosis. The benchmark runner that scores provider models is separate and needs live providers.
+The prompts, pairs and labels were written by hand for this eval, not sampled from traffic, and were labelled by one annotator. For the routing sets one AI assistant also wrote the classifier, so treat the numbers as an upper bound for real traffic. The benchmark runner that scores provider models is separate and needs live providers.
 
 ---
 
@@ -516,6 +520,8 @@ GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Optional global limit
 
 # Admin
 ADMIN_API_KEY=                          # admin routes are disabled until set
+REQUIRE_API_KEY=                        # true | false; unset = required only in production
+GATEWAY_API_KEYS=                       # comma-separated keys for /v1/*
 LOG_LEVEL=info
 REDACT_PROMPTS=true
 ```

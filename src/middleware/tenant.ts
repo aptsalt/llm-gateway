@@ -47,8 +47,8 @@ export function createTenantMiddleware(db: NodePgDatabase | null) {
       return;
     }
 
-    // Skip tenant resolution for admin key
-    if (isAdminKey(apiKey, env.ADMIN_API_KEY)) {
+    // Skip tenant resolution for the admin key and keys configured in GATEWAY_API_KEYS
+    if (c.get("staticKey") || isAdminKey(apiKey, env.ADMIN_API_KEY)) {
       await next();
       return;
     }
