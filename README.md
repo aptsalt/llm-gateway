@@ -85,7 +85,8 @@ LLM Gateway sits between your app and LLM providers behind one API.
 
 - `x-routing-strategy` presets replace the weights saved through `PUT /api/admin/routing`.
 - Streaming requests pick a healthy provider before the stream starts; they cannot fail over midway.
-- Without Ollama, the cache falls back to a character-hash vector, which only matches near-identical text.
+- Without Ollama, the cache matches exact text only (ignoring case and surrounding space).
+- The complexity classifier is weak on single-turn prompts, and the similarity cache can return the answer to a different question. Both are measured in [Evaluation](#evaluation).
 - `CACHE_*`, `DEFAULT_ROUTING_STRATEGY`, `ENABLE_METRICS` and `REDACT_PROMPTS` are parsed but not applied.
 - Not production hardened: `/v1/*` accepts requests without an API key, and the read-only status endpoints are open.
 - Stripe billing code exists in `src/billing/` but is not mounted on any route.
@@ -425,10 +426,46 @@ llm-gateway/
 
 ---
 
+## Evaluation
+
+`npm run eval` scores the two decisions the gateway makes on its own, offline and without API keys. The numbers below are in [`evals/results.json`](evals/results.json); `npm test` fails if the code no longer reproduces that file.
+
+### Complexity classifier
+
+90 prompts, 30 per class ([`routing_golden.jsonl`](evals/data/routing_golden.jsonl)).
+
+| Decision rule | Accuracy | Macro F1 |
+|---|---|---|
+| Always the same class | 0.333 | |
+| Regex classifier (`classifier.ts`) | 0.478 | 0.377 |
+| Prompt length only | 0.956 | 0.956 |
+
+The classifier never predicts `complex` for a single-turn prompt in this set: its score needs a long context, a deep conversation or several pattern families at once. A length rule does much better, but read that with care: in this hand-written set length and label are strongly linked (the classes average 26, 52 and 109 characters) and the length cut-offs come from the same set. It shows that the classifier misses an obvious signal, not that length is a good router.
+
+### Similarity cache
+
+40 query pairs ([`cache_pairs.jsonl`](evals/data/cache_pairs.jsonl)): 20 paraphrases that should share an answer and 20 near-identical questions that must not ("100 USD to CAD" against "100 CAD to USD"). Vectors are `nomic-embed-text-v1.5`, recorded once with sentence-transformers on CPU ([`embed_fixtures.py`](evals/embed_fixtures.py)), not through Ollama. ROC AUC is 0.815.
+
+| Threshold | Paraphrases served from cache | Different questions served a wrong answer |
+|---|---|---|
+| 0.85 | 90% | 45% |
+| 0.90 | 70% | 20% |
+| 0.95 (default) | 35% | 10% |
+| 0.98 | 0% | 0% |
+
+No threshold here gets useful hits without wrong answers, so treat the cache as unsafe for queries where a swapped word changes the answer.
+
+This eval also found that the old offline fallback (a character-hash vector, used silently when Ollama was unreachable) served 0% of paraphrases and a wrong answer for 10% of different questions at 0.95. It now matches exact text only.
+
+### Labels and limits
+
+The prompts, pairs and labels were written by hand for this eval, not sampled from traffic, and were labelled by one annotator. Labels: `simple` is a greeting or a single fact; `moderate` is one bounded task; `complex` needs multi-step design, proof or diagnosis. The benchmark runner that scores provider models is separate and needs live providers.
+
+---
+
 ## Testing
 
 ```bash
-# 137 tests in 16 files (`npm test`)
 npm test
 
 # Watch mode

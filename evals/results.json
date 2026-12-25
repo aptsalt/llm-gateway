@@ -163,28 +163,28 @@
           }
         ]
       },
-      "character-hash fallback": {
-        "rocAuc": 0.0125,
+      "offline fallback": {
+        "rocAuc": 0.6325,
         "thresholds": [
           {
             "threshold": 0.8,
             "paraphraseHitRate": 0,
-            "wrongAnswerRate": 0.6
+            "wrongAnswerRate": 0
           },
           {
             "threshold": 0.85,
             "paraphraseHitRate": 0,
-            "wrongAnswerRate": 0.45
+            "wrongAnswerRate": 0
           },
           {
             "threshold": 0.9,
             "paraphraseHitRate": 0,
-            "wrongAnswerRate": 0.25
+            "wrongAnswerRate": 0
           },
           {
             "threshold": 0.95,
             "paraphraseHitRate": 0,
-            "wrongAnswerRate": 0.1
+            "wrongAnswerRate": 0
           },
           {
             "threshold": 0.98,

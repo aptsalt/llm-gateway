@@ -32,7 +32,7 @@ export async function runEval() {
 
   const pairs = jsonl<{ a: string; b: string; same_answer: boolean }>("cache_pairs.jsonl");
   const vectors = (JSON.parse(read("nomic_vectors.json")) as { vectors: Record<string, number[]> }).vectors;
-  // Port 1 refuses connections, so this exercises the hash fallback used when Ollama is down.
+  // Port 1 refuses connections, so this exercises the fallback used when Ollama is down.
   const offline = new EmbeddingService("http://127.0.0.1:1");
   const embedders = {
     "nomic-embed-text-v1.5": async (text: string) => {
@@ -40,7 +40,7 @@ export async function runEval() {
       if (!vector) throw new Error(`No recorded vector for: ${text}. Run evals/embed_fixtures.py`);
       return vector;
     },
-    "character-hash fallback": (text: string) => offline.embed(text),
+    "offline fallback": (text: string) => offline.embed(text),
   };
 
   const cache: Record<string, unknown> = {};

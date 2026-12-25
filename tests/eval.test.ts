@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cacheReport, classificationReport, rocAuc } from "../evals/metrics.js";
+import { cosineSimilarity, EmbeddingService } from "../src/cache/embedding.js";
 import { runEval } from "../evals/run.js";
 
 describe("eval metrics", () => {
@@ -20,6 +21,19 @@ describe("eval metrics", () => {
     ];
     expect(cacheReport(scored, 0.85)).toEqual({ threshold: 0.85, paraphraseHitRate: 0.5, wrongAnswerRate: 0.5 });
     expect(rocAuc(scored)).toBe(0.75);
+  });
+});
+
+describe("fallback embedding", () => {
+  const embedder = new EmbeddingService("http://127.0.0.1:1");
+  const similarity = async (a: string, b: string) => cosineSimilarity(await embedder.embed(a), await embedder.embed(b));
+
+  it("matches repeats of the same text", async () => {
+    expect(await similarity("Reset my password", "  reset my password ")).toBeCloseTo(1, 10);
+  });
+
+  it("never treats a different question as similar", async () => {
+    expect(await similarity("Convert 100 USD to CAD", "Convert 100 CAD to USD")).toBeLessThan(0.5);
   });
 });
 
