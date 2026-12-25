@@ -4,7 +4,7 @@ A two-minute read. Every statement here was checked against the code on `main` o
 
 ## What it does
 
-LLM Gateway is one Hono server that accepts OpenAI-style chat requests and forwards each to one of five providers (Ollama, OpenAI, Anthropic, Groq, Together). For every request it checks the key's budget and rate limit, looks in a Redis similarity cache, rates the prompt's complexity without a model call, and picks a model by a weighted cost, quality and latency score. If the chosen provider fails, it tries the next provider in a fixed chain, skips providers whose circuit breaker is open, and writes the outcome to Prometheus metrics and a PostgreSQL request log.
+LLM Gateway is one Hono server that accepts OpenAI-style chat requests and forwards each to one of five providers (Ollama, OpenAI, Anthropic, Groq, Together). It enforces an optional global budget on every caller and per-key budgets and rate limits on keys stored in PostgreSQL, answers non-streamed requests from a Redis similarity cache when it can, and otherwise picks a model by a weighted cost, quality and latency score, unless the caller named one. If the chosen provider fails, it tries the next provider in a fixed chain, skipping any whose circuit breaker is open.
 
 ## Request path
 
@@ -29,8 +29,9 @@ flowchart TD
     F --> P["Provider adapter<br/>providers/*.ts"]
     P1 --> P
     F -->|"every attempt failed"| E502["502"]
-    P --> O["Compute cost, store in cache,<br/>record key usage, metrics, request log"]
+    P -->|"non-streaming"| O["Compute cost, store in cache,<br/>record key usage, metrics, request log"]
     O --> RESP["Response with x-gateway metadata"]
+    P -->|"streaming"| SSE["SSE chunks, then estimated tokens<br/>to key usage, metrics, request log"]
 ```
 
 ## Files that matter
@@ -44,13 +45,13 @@ flowchart TD
 
 ## Design decisions and their trade-offs
 
-- **Rate complexity with a fitted linear model, not an LLM call.** It adds no network hop and no cost. The price is accuracy: 0.624 on the 93-prompt length-matched test set and 0.685 on 238 human-written prompts, where always answering `moderate` scores 0.681.
+- **Rate complexity with a fitted linear model, not an LLM call.** It adds no network hop and no cost. The price is accuracy: 0.624 on the 93-prompt length-matched test set and 0.685 on 238 human-written prompts, where always answering `moderate` scores 0.681. Its effect on routing is narrow: a `complex` rating doubles the weight on quality, while `simple` and `moderate` score the same.
 - **Static model profiles drive routing.** Cost, quality score and starting latency for each model are constants in `src/router/capabilities.ts`, so routing is deterministic and testable without providers. Only latency is updated from live traffic (a moving average, non-streaming requests only); quality scores are not fed back from the benchmark runner.
-- **Cache by embedding similarity at a 0.95 threshold.** This can serve paraphrases, which an exact-match cache cannot. On the 40-pair eval it serves 35% of paraphrases and gives a wrong answer for 10% of near-identical but different questions. Lookup reads every entry in the organization's index and compares in process, so cost grows linearly with cache size.
+- **Cache by embedding similarity at a 0.95 threshold.** This can serve paraphrases, which an exact-match cache cannot. On the 40-pair eval with `nomic-embed-text` it serves 35% of paraphrases and gives a wrong answer for 10% of near-identical but different questions. If the embedding model is unreachable, it matches identical text only (ignoring case). Lookup reads every entry in the organization's index and compares in process, so cost grows linearly with cache size.
 - **Redis and PostgreSQL are optional.** The server starts without either, which makes a local run a single command. Without Redis there is no cache and no rate limiting; without PostgreSQL there are no stored keys, per-key budgets or request logs; only the in-memory global budget is checked.
 - **Breaker state, global budget counters and routing config live in process memory.** No coordination is needed and reads are free. They reset on restart and are not shared between instances, so the design is single-instance as written.
 - **Streaming commits to one provider.** The provider is chosen before the first byte, so the client never sees a stream restart. A failure mid-stream ends the stream with an error chunk and no failover; streamed token counts are estimated from character length, and streamed requests skip the cache.
-- **Fallbacks keep the caller's model name.** The primary provider receives the model the router chose; fallback providers receive the name the client sent and resolve it themselves. This keeps the chain simple, but a fallback is not re-scored by the router.
+- **Fallbacks keep the caller's model name.** The primary provider receives the model the router chose; fallback providers receive the name the client sent and resolve it themselves. Names like `auto` or `fast` map to a model on every provider. A specific model name is passed through unchanged, so failing over to a different vendor sends it a model name it may not serve.
 
 ## Not built or not measured
 
@@ -59,6 +60,7 @@ flowchart TD
 - Tool calls and multimodal content are not supported: message content is a plain string.
 - Per-organization routing settings and provider keys are loaded by the tenant middleware but not applied to the request; `src/providers/tenant-registry.ts` is not called from the request path.
 - Stripe billing code in `src/billing/` is not mounted on any route. The organization's monthly token counter is only incremented inside that code, so the organization-level budget check reads a counter the request path never advances.
+- A stream that fails partway is counted by the circuit breaker but not written to metrics or the request log.
 - Requests authenticated by a key from `GATEWAY_API_KEYS`, or sent without a key, are held to the global budget only; per-key budgets and the requests-per-minute limit apply only to keys stored in PostgreSQL.
 - A tokens-per-minute limiter exists in `src/budget/rate-limiter.ts` but is not called; only requests per minute is enforced.
 - Routing weights saved through `PUT /api/admin/routing` are not used for scoring: the router always scores with the built-in preset for the active strategy. The saved strategy name and fallback chain do take effect. The request body of that endpoint is not validated.
