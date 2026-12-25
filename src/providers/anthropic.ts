@@ -125,16 +125,13 @@ export class AnthropicProvider implements LLMProvider {
       throw new Error(`Anthropic streaming error: ${response.status}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("No response body from Anthropic");
+    if (!response.body) throw new Error("No response body from Anthropic");
 
     const decoder = new TextDecoder();
     let buffer = "";
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
+    // Leaving this loop early cancels the upstream request
+    for await (const value of response.body) {
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";

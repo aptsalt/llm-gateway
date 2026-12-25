@@ -57,11 +57,14 @@ export const FEATURE_NAMES = [...Object.keys(CUES), "factQuestion", "words", "se
 
 const MAX_CHARS = 4000;
 
+/** The request sits at the start or the end of a long paste, and this bounds the regex work per call. */
+export function boundText(text: string): string {
+  return text.length <= MAX_CHARS ? text : `${text.slice(0, MAX_CHARS / 2)}\n${text.slice(-MAX_CHARS / 2)}`;
+}
+
 /** Feature vector in FEATURE_NAMES order, each value roughly between 0 and 1. */
 export function extractFeatures(message: string): number[] {
-  // The request sits at the start or the end of a long paste, and this bounds the work per call.
-  const text =
-    message.length <= MAX_CHARS ? message : `${message.slice(0, MAX_CHARS / 2)}\n${message.slice(-MAX_CHARS / 2)}`;
+  const text = boundText(message);
   const sentences = text.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
   const words = text.split(/\s+/).filter(Boolean).length;
   return [

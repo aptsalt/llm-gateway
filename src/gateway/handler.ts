@@ -103,6 +103,12 @@ export function createChatHandler(deps: HandlerDeps) {
         }
       }
 
+      // Callers without a database record (GATEWAY_API_KEYS, open mode) still share the global budget
+      const globalBudgetReason = deps.budgetEnforcer.checkGlobalBudget();
+      if (globalBudgetReason) {
+        return c.json(gatewayError(globalBudgetReason, ErrorCode.BUDGET_EXCEEDED), 429);
+      }
+
       // Semantic cache lookup (tenant-scoped)
       const tenantCache = tenant && deps.semanticCache
         ? deps.semanticCache.withOrg(String(tenant.orgId))
@@ -312,7 +318,12 @@ async function handleStreamRequest(
   c.header("Cache-Control", "no-cache");
   c.header("Connection", "keep-alive");
 
+  // A client that hangs up is not a provider failure, so it must not count against the circuit breaker
+  let clientGone = false;
   const stream = new ReadableStream({
+    cancel() {
+      clientGone = true;
+    },
     async start(controller) {
       const encoder = new TextEncoder();
       let totalContent = "";
@@ -321,6 +332,7 @@ async function handleStreamRequest(
         const iterable = provider.chatStream(upstreamRequest);
         for await (const chunk of iterable) {
           totalContent += chunk.content;
+          if (clientGone) break;
 
           const sseChunk: StreamChunk = {
             id: requestId,
@@ -339,14 +351,34 @@ async function handleStreamRequest(
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(sseChunk)}\n\n`));
         }
 
-        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-        controller.close();
+        if (!clientGone) {
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        }
         deps.fallbackChain.recordOutcome(provider.id, true);
 
         // Record metrics after stream completes
         const latencyMs = Date.now() - startTime;
         const estimatedTokens = Math.ceil(totalContent.length / 4);
         const costEstimate = provider.estimateCost(upstreamRequest);
+        // estimateCost assumes the full max_tokens was written; price what was actually sent when rates are known
+        const profile = capabilityMap.getProfile(
+          provider.id,
+          provider.resolveModel?.(upstreamRequest.model) ?? upstreamRequest.model
+        );
+        const costUsd = profile
+          ? (costEstimate.estimatedInputTokens / 1000) * profile.costPer1kInput +
+            (estimatedTokens / 1000) * profile.costPer1kOutput
+          : costEstimate.estimatedCostUsd;
+
+        // Streams count against budgets like any other request (token counts are estimates here)
+        const totalTokens = costEstimate.estimatedInputTokens + estimatedTokens;
+        if (apiKeyRecord && deps.apiKeyManager) {
+          deps.apiKeyManager
+            .recordUsage(apiKeyRecord.id, totalTokens, costUsd)
+            .catch((error: unknown) => console.error("Failed to record API key usage:", error));
+        }
+        deps.budgetEnforcer.recordGlobalUsage(totalTokens, costUsd);
 
         recordRequest({
           provider: provider.id,
@@ -356,7 +388,7 @@ async function handleStreamRequest(
           latencyMs,
           promptTokens: costEstimate.estimatedInputTokens,
           completionTokens: estimatedTokens,
-          costUsd: costEstimate.estimatedCostUsd,
+          costUsd,
           cacheHit: false,
         });
 
@@ -370,15 +402,16 @@ async function handleStreamRequest(
           routingDecision: decision.reasoning,
           promptTokens: costEstimate.estimatedInputTokens,
           completionTokens: estimatedTokens,
-          totalTokens: costEstimate.estimatedInputTokens + estimatedTokens,
+          totalTokens,
           latencyMs,
-          costUsd: costEstimate.estimatedCostUsd,
+          costUsd,
           cacheHit: false,
           fallbackUsed,
           statusCode: 200,
         });
       } catch (error) {
         deps.fallbackChain.recordOutcome(provider.id, false);
+        if (clientGone) return;
         const errorMessage = error instanceof Error ? error.message : "Stream error";
         const errorChunk = { error: { message: errorMessage, type: "stream_error" } };
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(errorChunk)}\n\n`));

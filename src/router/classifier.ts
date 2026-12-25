@@ -1,5 +1,5 @@
 import type { ModelCapability } from "../providers/interface.js";
-import { extractFeatures, FEATURE_NAMES } from "./features.js";
+import { boundText, extractFeatures, FEATURE_NAMES } from "./features.js";
 import { WEIGHTS } from "./weights.js";
 
 export type ComplexityLevel = "simple" | "moderate" | "complex";
@@ -23,7 +23,9 @@ const CODE_PATTERNS = [
 const MATH_PATTERNS = [
   /\b(calculate|compute|solve|equation|formula|integral|derivative|matrix|vector)\b/i,
   /\b(sum|product|average|mean|median|probability|statistics)\b/i,
-  /[+\-*/^=<>]+.*\d+/,
+  // One operator, then a digit later on the same line. Written without nested repeats: the
+  // earlier `[...]+.*\d+` took cubic time on a run of operators (4,000 "=" held the event loop for 40 s or more).
+  /[+\-*/^=<>].*\d/,
   /\b\d+\s*[+\-*/^]\s*\d+\b/,
 ];
 
@@ -56,13 +58,16 @@ export function classifyRequest(
 ): ClassificationResult {
   const lastUserMessage = messages.filter((m) => m.role === "user").pop()?.content ?? "";
   const fullText = messages.map((m) => m.content).join("\n");
+  // Capability patterns scan a bounded slice, so request size cannot stall the event loop.
+  const scanText = boundText(fullText);
+  const lastScanText = boundText(lastUserMessage);
 
   const capabilities: ModelCapability[] = ["general"];
 
-  const codeMatches = CODE_PATTERNS.filter((p) => p.test(fullText)).length;
+  const codeMatches = CODE_PATTERNS.filter((p) => p.test(scanText)).length;
   if (codeMatches >= 1) capabilities.push("code");
-  if (MATH_PATTERNS.some((p) => p.test(fullText))) capabilities.push("math");
-  if (CREATIVE_PATTERNS.some((p) => p.test(lastUserMessage))) capabilities.push("creative");
+  if (MATH_PATTERNS.some((p) => p.test(scanText))) capabilities.push("math");
+  if (CREATIVE_PATTERNS.some((p) => p.test(lastScanText))) capabilities.push("creative");
   capabilities.push("instruction-following");
 
   const prediction = predictLevel(lastUserMessage);

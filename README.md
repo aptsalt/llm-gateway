@@ -419,7 +419,7 @@ llm-gateway/
 │       ├── schema.ts            # Drizzle schema
 │       ├── connect.ts           # Startup connection check
 │       └── migrate.ts           # Migration runner
-├── tests/                       # 157 tests across 18 files
+├── tests/                       # 167 tests across 19 files
 ├── dashboard/                   # Next.js dashboard
 ├── grafana/, prometheus/        # Provisioned monitoring config
 ├── scripts/
@@ -528,8 +528,8 @@ CACHE_SIMILARITY_THRESHOLD=0.95
 CACHE_MAX_ENTRIES=10000
 
 # Budget
-GLOBAL_MONTHLY_USD_BUDGET=100           # Optional global limit
-GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Optional global limit
+GLOBAL_MONTHLY_USD_BUDGET=100           # Optional limit across all callers, counted in memory per process
+GLOBAL_MONTHLY_TOKEN_BUDGET=10000000    # Same; both reset on restart and at the start of a month
 
 # Admin
 ADMIN_API_KEY=                          # admin routes are disabled until set
